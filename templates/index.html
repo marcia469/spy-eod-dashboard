@@ -1,0 +1,4012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Time Series Imbalance & Price Analysis ($mm) — DB Connected</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f8f9fa;margin:0;padding:20px;color:#2c3e50}
+    .container{max-width:1600px;margin:0 auto;background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.08);padding:30px}
+    h1{text-align:center;color:#1a1a1a;margin-bottom:10px;font-size:28px;font-weight:600}
+    .subtitle{text-align:center;color:#6c757d;margin-bottom:20px;font-size:16px}
+    .control-panel{background:#e8f4fd;border-radius:8px;padding:20px;margin-bottom:25px;border:1px solid #bee3f8}
+    .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+    .spacer{flex:1}
+    .btn{padding:8px 12px;background:#3b82f6;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600}
+    .btn.secondary{background:#64748b}
+    .btn:hover{background:#2563eb}
+    .btn.secondary:hover{background:#475569}
+    input[type="date"], select{padding:8px 10px;border:1px solid #dee2e6;border-radius:6px}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-weight:600;font-size:12px}
+    .pill.pos{background:#ecfdf5;color:#047857}
+    .pill.neg{background:#fef2f2;color:#b91c1c}
+    .section-title{font-size:14px;font-weight:700;color:#0f172a;margin-bottom:8px}
+    .multi-date-panel{background:#fff4e5;border-radius:6px;padding:15px;margin-top:12px;border:1px solid #fed7aa}
+    .hidden{display:none!important}
+    .legend-custom{display:flex;justify-content:center;gap:30px;margin-bottom:15px;flex-wrap:wrap}
+    .legend-item{display:flex;align-items:center;gap:8px;font-size:14px}
+    .legend-color{width:20px;height:12px;border-radius:2px}
+    .chart-section{margin-bottom:40px}
+    .chart-container{position:relative;height:450px;background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+    .chart-title{font-size:18px;font-weight:600;color:#1a1a1a;margin-bottom:15px;text-align:center}
+    .stats-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px}
+    .stat-card{background:#fff;border:1px solid #e9ecef;border-radius:8px;padding:15px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+    .stat-card-title{font-size:11px;font-weight:600;color:#6c757d;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+    .stat-card-value{font-size:20px;font-weight:700;color:#1a1a1a}
+    .stat-card-value.positive{color:#10b981}
+    .stat-card-value.negative{color:#ef4444}
+    .stat-card-subtitle{font-size:11px;color:#94a3b8;margin-top:4px}
+    .stat-card-cps{font-size:12px;color:#6c757d;margin-top:6px;padding-top:6px;border-top:1px solid #f1f5f9}
+    .zoom-info{font-size:12px;color:#6c757d;margin-top:5px;text-align:center}
+    
+    /* Imbalance banner styles */
+    .imbalance-banner{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 15px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;font-size:13px}
+    .imbalance-value{font-weight:700;font-size:14px}
+    .imbalance-value.buy{color:#0ea5e9}
+    .imbalance-value.sell{color:#f97316}
+    .imbalance-direction{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;margin-left:8px}
+    .imbalance-direction.buy{background:#e0f2fe;color:#0369a1}
+    .imbalance-direction.sell{background:#fed7aa;color:#c2410c}
+    .low-imb-badge{display:inline-block;padding:2px 6px;background:#fef3c7;color:#92400e;border-radius:3px;font-size:10px;font-weight:600;margin-left:8px}
+    
+    /* Colored borders for signed P&L */
+    .stats-cards.buy-imbalance{border-left:4px solid #0ea5e9}
+    .stats-cards.sell-imbalance{border-left:4px solid #f97316}
+    
+    /* Tab styles */
+    .tab-btn{padding:10px 20px;background:#e9ecef;color:#495057;border:1px solid #dee2e6;border-radius:6px 6px 0 0;cursor:pointer;font-weight:500;transition:all .2s}
+    .tab-btn.active{background:#3b82f6;color:#fff;border-color:#3b82f6}
+    .tab-btn:hover:not(.active){background:#f3f4f6}
+    .tab-content{display:none}
+    .tab-content.active{display:block}
+    
+    /* Date selection controls */
+    .date-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+    .date-checkbox{display:flex;align-items:center;gap:5px;padding:5px 10px;background:#fff;border-radius:4px;border:1px solid #dee2e6}
+    .date-checkbox input[type="checkbox"]{cursor:pointer}
+    .date-checkbox label{cursor:pointer;user-select:none;font-size:14px}
+    .control-buttons{display:flex;gap:10px;margin-top:10px}
+    
+    /* Multi-date imbalance controls */
+    .imb-controls{display:flex;gap:10px;align-items:center}
+    .imb-btn{padding:5px 10px;background:#fff;color:#495057;border:1px solid #dee2e6;border-radius:4px;cursor:pointer;font-size:13px;font-weight:500}
+    .imb-btn.active{background:#ea580c;color:#fff;border-color:#ea580c}
+    .imb-btn:hover{background:#f3f4f6}
+    .imb-btn.active:hover{background:#dc2626}
+    
+    /* Summary table styles */
+    .summary-section{background:#fff;border:1px solid #e9ecef;border-radius:8px;padding:16px;margin:20px 0;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+    .summary-title{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600;color:#1a1a1a;margin-bottom:10px}
+    .summary-controls{display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+    .summary-table-wrapper{max-height:420px;overflow:auto;border:1px solid #f1f5f9;border-radius:6px}
+    table.summary{width:100%;border-collapse:separate;border-spacing:0}
+    table.summary thead th{position:sticky;top:0;background:#f8fafc;border-bottom:1px solid #e2e8f0;color:#475569;font-size:12px;text-transform:uppercase;letter-spacing:.4px;padding:8px;text-align:right;white-space:nowrap}
+    table.summary thead tr.group th{font-weight:700}
+    table.summary tbody td, table.summary tfoot td{padding:8px;border-bottom:1px solid #f1f5f9;font-size:13px;color:#334155;text-align:right;white-space:nowrap}
+    table.summary tbody td:first-child, table.summary tfoot td:first-child, table.summary thead th:first-child{text-align:left}
+    table.summary tbody tr:hover{background:#f8fafc}
+    table.summary tfoot tr:first-child td{border-top:3px solid #dbe3ea}
+    table.summary tfoot tr.stat-average td{font-weight:700;color:#0f172a;background:#f8fafc}
+    table.summary thead tr.labels th:nth-child(6),
+    table.summary tbody td:nth-child(6),
+    table.summary tfoot td:nth-child(6){border-left:2px solid #dbe3ea}
+    table.summary thead tr.group th:nth-child(3){border-left:2px solid #dbe3ea}
+    .neg-num{color:#b91c1c;font-weight:600}
+    .muted{font-size:12px;color:#64748b}
+    .inline{display:flex;gap:8px;align-items:center}
+    select.unit{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:6px 8px;font-size:12px;color:#0f172a}
+    
+    /* Pattern query styles */
+    .filter-row{display:flex;gap:10px;align-items:center;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:4px}
+    .filter-column{min-width:150px}
+    .filter-operator{min-width:80px}
+    .filter-value{flex:1;min-width:200px}
+    .filter-remove{padding:4px 8px;background:#ef4444;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px}
+    .filter-remove:hover{background:#dc2626}
+    .multi-select{position:relative}
+    .multi-select-dropdown{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #dee2e6;border-radius:4px;max-height:200px;overflow-y:auto;z-index:1000;display:none;margin-top:2px}
+    .multi-select-dropdown.active{display:block}
+    .multi-select-option{padding:6px 10px;cursor:pointer;font-size:12px}
+    .multi-select-option:hover{background:#f0f9ff}
+    .multi-select-option.selected{background:#3b82f6;color:#fff}
+    .multi-select-tags{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid #dee2e6;border-radius:4px;min-height:32px;cursor:pointer;background:#fff}
+    .multi-select-tag{display:inline-block;padding:2px 6px;background:#3b82f6;color:#fff;border-radius:3px;font-size:11px}
+    .classification-badge{display:inline-block;padding:2px 6px;background:#fbbf24;color:#78350f;border-radius:3px;font-size:10px;margin-left:6px;font-weight:600}
+    
+    /* New styles for expandable rows */
+    .expand-toggle{cursor:pointer;user-select:none;padding:2px 6px;margin-right:6px;display:inline-block;width:20px;text-align:center;color:#6c757d}
+    .expand-toggle:hover{color:#3b82f6;background:#f0f9ff;border-radius:3px}
+    .detail-row{display:none;background:#f8fafc}
+    .detail-row.expanded{display:table-row}
+    .detail-cell{padding:0!important;border:none!important}
+    .detail-content{padding:8px 8px 8px 40px;font-size:12px;color:#64748b;border-bottom:1px solid #f1f5f9}
+    .metric-group{display:inline-block;margin-right:20px}
+    .metric-label{font-weight:600;color:#475569;margin-right:4px}
+    .performance-arrow{display:inline-block;margin-left:2px}
+    .performance-positive{color:#10b981}
+    .performance-negative{color:#ef4444}
+    .performance-neutral{color:#6c757d}
+    .simple-value{font-size:14px;font-weight:600}
+    .time-label{font-size:11px;color:#94a3b8;font-weight:400}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Time Series Imbalance & Price Analysis</h1>
+    <p class="subtitle">Live data via API · Auto-loads last 7 days · SPY</p>
+
+    <!-- Chart View Tabs -->
+    <div class="chart-tabs" style="display:flex; justify-content:center; gap:10px; margin-bottom:20px;">
+      <button id="splitViewTab" class="tab-btn active">Split View (Pre/Post 3:50)</button>
+      <button id="fullDayTab" class="tab-btn">Full Day (8:30-16:00)</button>
+      <button id="performanceSummaryTab" class="tab-btn">Performance Summary</button>
+    </div>
+
+    <!-- Data Source & Filters -->
+    <div class="control-panel">
+      <div class="section-title">Data Source</div>
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <label for="dateInput"><strong>Date:</strong></label>
+          <input id="dateInput" type="date"/>
+          <button class="btn" id="addDateBtn">Add Date</button>
+        </div>
+        <div class="spacer"></div>
+        <div>
+          <button class="btn" id="load7Btn">Load Last 7 Days</button>
+          <button class="btn secondary" id="clearDatesBtn">Clear</button>
+          <button class="btn" id="fetchBtn">Fetch</button>
+          <button class="btn secondary" id="resetZoomBtn">Reset Zoom</button>
+        </div>
+      </div>
+      
+      <!-- Multiple dates input -->
+      <div class="row" style="margin-bottom:10px">
+        <div style="flex:1;">
+          <label for="multipleDatesInput"><strong>Multiple Dates:</strong></label>
+          <span style="font-size:12px; color:#6c757d; margin-left:8px;">(yyyy-mm-dd format, comma-separated)</span>
+          <input id="multipleDatesInput" type="text" placeholder="Enter dates (e.g., 2025-10-21, 2025-10-22, 2025-10-23)" style="width:100%; padding:8px 10px; border:1px solid #dee2e6; border-radius:6px; margin-top:4px;"/>
+        </div>
+        <button class="btn" id="loadMultipleDatesBtn" style="margin-left:10px; align-self:flex-end;">Load Dates</button>
+      </div>
+      
+      <!-- Pattern Query Section -->
+      <div class="pattern-query-section" style="background:#f0f7ff; border-radius:6px; padding:15px; margin-top:12px; border:1px solid #d0e3ff;">
+        <div class="section-title" style="margin-bottom:10px;">Load by Market Pattern</div>
+        
+        <!-- Load Classifications Button -->
+        <div class="row" style="margin-bottom:10px;">
+          <button class="btn" id="loadClassificationsBtn">Load Classifications</button>
+          <span id="classificationsStatus" style="margin-left:10px; font-size:12px; color:#6c757d;"></span>
+        </div>
+        
+        <!-- Dynamic Filters Container -->
+        <div id="patternFilters" class="hidden" style="background:#fff; border-radius:4px; padding:10px; margin-bottom:10px;">
+          <div id="filterControls"></div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn" id="addFilterBtn" style="font-size:12px; padding:6px 10px;">+ Add Filter</button>
+            <button class="btn secondary" id="clearFiltersBtn" style="font-size:12px; padding:6px 10px; margin-left:8px;">Clear All</button>
+            <div class="spacer"></div>
+            <button class="btn" id="applyFiltersBtn">Apply Filters</button>
+          </div>
+        </div>
+        
+        <!-- Results Preview -->
+        <div id="queryResults" class="hidden" style="background:#fff; border-radius:4px; padding:10px;">
+          <div style="font-weight:600; margin-bottom:5px;">
+            <span id="resultCount">0</span> dates match your criteria
+          </div>
+          <div id="resultDates" style="max-height:100px; overflow-y:auto; font-size:12px; color:#6c757d;"></div>
+        </div>
+      </div>
+
+      <!-- Date selection checkboxes -->
+      <div class="control-buttons">
+        <button id="selectAllBtn" class="btn">Select All Dates</button>
+        <button id="deselectAllBtn" class="btn secondary">Deselect All Dates</button>
+      </div>
+      <div class="date-controls" id="dateControls"></div>
+
+      <div class="multi-date-panel">
+        <div class="row" style="gap:12px; align-items:center">
+          <div><strong>View:</strong></div>
+          <button id="priceViewBtn" class="btn secondary">Price ($)</button>
+          <button id="performanceViewBtn" class="btn">Performance (bps)</button>
+
+          <div class="spacer"></div>
+          <div id="performanceControls" class="row">
+            <div id="baselineSelector" class="row">
+              <label><strong>Baseline:</strong></label>
+              <select id="minuteBaseline"></select>
+              <select id="secondBaseline"></select>
+              <select id="fullDayBaseline" style="display:none;"></select>
+            </div>
+            <div class="row" style="margin-left:15px;">
+              <label><strong>Unit:</strong></label>
+              <select id="performanceUnit">
+                <option value="bps">bps</option>
+                <option value="cps">cps</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        
+        <!-- P&L Signing Controls -->
+        <div id="plSignControls" class="row" style="margin-top:12px; padding-top:12px; border-top:1px solid #cbd5e1;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" id="plSignToggle" checked style="width:16px; height:16px; cursor:pointer;">
+            <label for="plSignToggle" style="cursor:pointer; font-weight:600; color:#0f172a;">Show Relative P&L (Sign by Imbalance)</label>
+          </div>
+          <div class="spacer"></div>
+          <div id="imbWindowControls" class="row" style="gap:15px; align-items:center;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <label style="font-size:13px; color:#475569;"><strong>Pre 3:50 Window:</strong></label>
+              <select id="preImbWindow" style="padding:4px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:13px;">
+                <option value="14:00-15:30">14:00-15:30</option>
+                <option value="15:00-15:49">15:00-15:49</option>
+                <option value="14:00-15:49" selected>14:00-15:49 (Full)</option>
+                <option value="custom">Custom...</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <label style="font-size:13px; color:#475569;"><strong>Post 3:50 Window:</strong></label>
+              <select id="postImbWindow" style="padding:4px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:13px;">
+                <option value="15:50-15:51" selected>15:50-15:51</option>
+                <option value="15:55-15:59">15:55-15:59</option>
+                <option value="15:50-15:59">15:50-15:59 (Full)</option>
+                <option value="custom">Custom...</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Custom Time Window Inputs (Hidden by default) -->
+        <div id="customImbWindows" class="row hidden" style="margin-top:10px; gap:20px; padding:10px; background:#f8fafc; border-radius:4px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <label style="font-size:12px; font-weight:600;">Pre 3:50:</label>
+            <input type="time" id="preImbStart" value="14:00" min="14:00" max="15:49" style="padding:4px; font-size:12px; border:1px solid #cbd5e1; border-radius:4px;">
+            <span style="font-size:12px;">to</span>
+            <input type="time" id="preImbEnd" value="15:49" min="14:00" max="15:49" style="padding:4px; font-size:12px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <label style="font-size:12px; font-weight:600;">Post 3:50:</label>
+            <input type="time" id="postImbStart" value="15:50" min="15:50" max="15:59" style="padding:4px; font-size:12px; border:1px solid #cbd5e1; border-radius:4px;">
+            <span style="font-size:12px;">to</span>
+            <input type="time" id="postImbEnd" value="15:59" min="15:50" max="15:59" style="padding:4px; font-size:12px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+        </div>
+        
+        <!-- Multi-date imbalance controls -->
+        <div id="multiDateImbalanceControls" class="row hidden" style="margin-top:10px">
+          <div class="imb-controls">
+            <label style="font-size:13px;font-weight:500;">Imbalance Bars:</label>
+            <button id="imbShowBtn" class="imb-btn active">Show</button>
+            <button id="imbAverageBtn" class="imb-btn">Average</button>
+            <button id="imbHideBtn" class="imb-btn">Hide</button>
+          </div>
+          <div class="spacer"></div>
+          <div class="imb-controls" id="performanceLineControls" style="display:none;">
+            <label style="font-size:13px;font-weight:500;">Performance Lines:</label>
+            <button id="perfShowBtn" class="imb-btn active">Show</button>
+            <button id="perfAverageBtn" class="imb-btn">Average</button>
+            <button id="perfHideBtn" class="imb-btn">Hide</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary Section -->
+    <div id="summarySection" class="summary-section hidden">
+      <div class="summary-title">
+        <span>Performance Summary</span>
+        <div class="inline">
+          <button id="toggleSummaryView" class="btn" style="font-size:12px; padding:4px 10px;">
+            <span id="summaryViewLabel">Show Details</span>
+          </button>
+          <label class="inline muted">Unit:
+            <select id="summaryUnitSelect" class="unit">
+              <option value="bps" selected>bps</option>
+              <option value="cps">cps</option>
+            </select>
+          </label>
+          <label id="summaryMetricLabel" class="inline muted">Metric:
+            <select id="summaryMetricSelect" class="unit">
+              <option value="range" selected>Range</option>
+              <option value="twap">vs TWAP</option>
+            </select>
+          </label>
+          <button id="exportSummaryBtn" class="btn">Export CSV</button>
+        </div>
+      </div>
+      
+      <!-- Summary Statistics Container -->
+      <div id="summaryStatisticsContainer"></div>
+      
+      <div class="summary-table-wrapper">
+        <table class="summary" id="summaryTable">
+          <thead id="summaryTableHead">
+            <!-- Dynamic header will be inserted here -->
+          </thead>
+          <tbody id="summaryTableBody">
+            <!-- Dynamic rows will be inserted here -->
+          </tbody>
+          <tfoot id="summaryTableFoot">
+            <!-- Dynamic footer will be inserted here -->
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div id="visualizationSection" class="">
+      <!-- Split View Tab Content -->
+      <div id="splitViewContent" class="tab-content active">
+        <div class="chart-section">
+          <div class="chart-title">Pre 3:50</div>
+          <div class="stats-cards" id="minuteStatsCards"></div>
+          <div class="legend-custom">
+            <div class="legend-item"><div class="legend-color" style="background:#10b981;"></div><span>Positive Imbalance</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:#ef4444;"></div><span>Negative Imbalance</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:#3b82f6;"></div><span id="minuteLegendLabel">Price</span></div>
+          </div>
+          <div class="chart-container"><canvas id="minuteChart"></canvas></div>
+          <div class="zoom-info">Use mouse wheel to zoom, click and drag to pan</div>
+        </div>
+
+        <div class="chart-section">
+          <div class="chart-title">Post 3:50</div>
+          <div class="stats-cards" id="secondStatsCards"></div>
+          <div class="legend-custom">
+            <div class="legend-item"><div class="legend-color" style="background:#10b981;"></div><span>Positive Imbalance</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:#ef4444;"></div><span>Negative Imbalance</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:#3b82f6;"></div><span id="secondLegendLabel">Price</span></div>
+          </div>
+          <div class="chart-container"><canvas id="secondChart"></canvas></div>
+          <div class="zoom-info">Use mouse wheel to zoom, click and drag to pan</div>
+        </div>
+      </div>
+
+      <!-- Full Day View Tab Content -->
+      <div id="fullDayContent" class="tab-content">
+        <div class="chart-section">
+          <div class="chart-title">Full Trading Day (8:30 AM - 4:00 PM)</div>
+          <div class="stats-cards" id="fullDayStatsCards"></div>
+          <div class="legend-custom">
+            <div class="legend-item"><div class="legend-color" style="background:#10b981;"></div><span>Positive Imbalance</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:#ef4444;"></div><span>Negative Imbalance</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:#3b82f6;"></div><span id="fullDayLegendLabel">Price</span></div>
+            <div class="legend-item"><div class="legend-color" style="background:rgba(128,128,128,0.3);"></div><span>Period Dividers</span></div>
+          </div>
+          <div class="chart-container" style="height:550px;"><canvas id="fullDayChart"></canvas></div>
+          <div class="zoom-info">Use mouse wheel to zoom, click and drag to pan | Vertical lines: Pre-market (8:30-9:30) | Regular (9:30-14:00) | Imbalance Period (14:00-16:00)</div>
+        </div>
+      </div>
+
+      <!-- Performance Summary Tab Content -->
+      <div id="performanceSummaryContent" class="tab-content">
+        <!-- Performance Toggle Controls -->
+        <div class="control-panel">
+          <div class="section-title">Performance Display</div>
+          <div class="row" style="margin-bottom:15px">
+            <label style="display:flex;align-items:center;gap:8px">
+              <input type="checkbox" id="showPreClosePerf" checked>
+              <span>Show Pre-Close Performance</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px">
+              <input type="checkbox" id="showFinal10Perf" checked>
+              <span>Show Final 10 Min Performance</span>
+            </label>
+            <div class="spacer"></div>
+            <label style="font-size:13px;font-weight:500;margin-right:5px">Label 1:</label>
+            <select id="rowLabelSelect" class="unit" style="min-width:150px;">
+              <option value="none">None</option>
+            </select>
+            <label style="font-size:13px;font-weight:500;margin-left:15px;margin-right:5px">Label 2:</label>
+            <select id="rowLabelSelect2" class="unit" style="min-width:150px;">
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div class="row">
+            <label style="font-size:13px;font-weight:500;margin-right:10px">View Mode:</label>
+            <label style="font-size:13px;margin-right:15px">
+              <input type="radio" name="pnlViewMode" value="performance" checked style="margin-right:4px">
+              Performance (bps/cps)
+            </label>
+            <label style="font-size:13px;margin-right:20px">
+              <input type="radio" name="pnlViewMode" value="pnl" style="margin-right:4px">
+              Theoretical P&L ($)
+            </label>
+            <span id="performanceModeContainer">
+              <label for="summaryUnitSelect" style="font-size:12px;color:#6c757d;font-weight:400;margin-right:5px">Unit:</label>
+              <select id="summaryUnitSelect" class="unit">
+                <option value="bps">bps</option>
+                <option value="cps">cps</option>
+              </select>
+            </span>
+            <span id="pnlModeContainer" style="display:none">
+              <label for="participationRate" style="font-size:12px;color:#6c757d;font-weight:400;margin-right:5px">Participation Rate:</label>
+              <select id="participationRate" class="unit">
+                <option value="0.10">10%</option>
+                <option value="0.20">20%</option>
+                <option value="0.30">30%</option>
+              </select>
+            </span>
+          </div>
+        </div>
+
+        <!-- Combined Performance & Cumulative P&L Chart -->
+        <div class="chart-section">
+          <div class="chart-title">Performance Over Time & Cumulative P&L</div>
+          <div class="chart-container" style="height:450px">
+            <canvas id="performanceLineChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Position Size Bar Chart -->
+        <div class="chart-section">
+          <div class="chart-title">Average Position Size (Imbalance $mm)</div>
+          <div class="chart-container" style="height:300px">
+            <canvas id="positionSizeChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Globals & Utils =====
+    const API_BASE = "/api/data";
+    const numberFmt = new Intl.NumberFormat('en-US');
+    let IMB_SCALE = 1000000; // Convert raw dollars to millions (e.g., 1.3B becomes 1,300mm)
+    let minuteChart=null, secondChart=null, fullDayChart=null;
+    let performanceLineChart=null, positionSizeChart=null; // Performance Summary charts
+    let allData=[], selectedDatesSet = new Set(); // array of per-day objects in "wide" format
+    let viewMode='performance'; // 'price' or 'performance' - DEFAULT TO PERFORMANCE
+    let minuteBaselineIndex=0, secondBaselineIndex=0, fullDayBaselineIndex=-1; // Default full day baseline to Prev Close (-1)
+    let imbalanceMode='show'; // 'show','average','hide'
+    let performanceMode='show'; // 'show','average','hide' for multi-day performance
+    let performanceUnit='bps'; // 'bps' or 'cps'
+    let currentTab='split'; // 'split' or 'fullday' or 'performanceSummary'
+    let showPreClosePerf = true; // Toggle for pre-close performance line
+    let showFinal10Perf = true; // Toggle for final 10 min performance line
+    
+    // P&L View Mode
+    let pnlViewMode = 'performance'; // 'performance' or 'pnl'
+    let participationRate = 0.10; // Default 10%
+    
+    // P&L Signing variables
+    let plSignEnabled = true; // Toggle for relative P&L - DEFAULT ENABLED
+    let preImbWindow = {start: '14:00', end: '15:49'}; // Default Pre 3:50 window
+    let postImbWindow = {start: '15:50', end: '15:51'}; // Default Post 3:50 window
+    
+    // Classifications data
+    let classificationsData = [];
+    let classificationsByDate = {};
+    let activeFilters = [];
+    let columnMetadata = {};
+    let selectedRowLabel = 'none'; // Field to display as row label in Performance Summary
+    let selectedRowLabel2 = 'none'; // Second label field
+
+    function pad2(n){ return String(n).padStart(2,'0'); }
+    function toCompactKey(hh,mm,ss){ return '0' + pad2(hh) + pad2(mm) + pad2(ss); }
+    function parseTimestamp(ts){
+      const s = ts.toString().padStart(7,'0');
+      const hh = parseInt(s.substring(1,3)), mm=parseInt(s.substring(3,5)), ss=parseInt(s.substring(5,7));
+      return `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
+    }
+
+    // ===== Transform: LONG -> WIDE per date =====
+    function pivotRowsToWide(rows){
+      // rows: [{business_date, snap_time, spy_price, spy_net_imbalance}, ...]
+      const byDate = new Map();
+      for(const r of rows){
+        const d = r.business_date;
+        if(!d) continue;
+        if(!byDate.has(d)) {
+          const dateObj = { business_date: d };
+          // Add prev_close if available
+          if(window.prevCloseData && window.prevCloseData[d]){
+            dateObj.prev_close = window.prevCloseData[d];
+          }
+          // Add officialNavUSD if available (for closing price)
+          if(window.officialNavData && window.officialNavData[d]){
+            dateObj.official_nav = window.officialNavData[d];
+          }
+          byDate.set(d, dateObj);
+        }
+        const obj = byDate.get(d);
+        // snap_time is "HH:MM:SS"
+        const [hh,mm,ss] = r.snap_time.split(':').map(x=>parseInt(x,10));
+        const key = toCompactKey(hh,mm,ss);
+        if (r.spy_price != null) obj['price_' + key] = Number(r.spy_price);
+        if (r.spy_net_imbalance != null) obj['imb_'   + key] = Number(r.spy_net_imbalance);
+      }
+      return Array.from(byDate.values());
+    }
+
+    // ===== Fetchers =====
+    async function fetchOneDate(dateStr){
+      const url = API_BASE + "?date=" + encodeURIComponent(dateStr);
+      const res = await fetch(url);
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      
+      // Handle new response structure with prev_close and official_nav
+      if(json.data){
+        // Store prev_close for this date
+        if(!window.prevCloseData) window.prevCloseData = {};
+        if(json.prev_close) window.prevCloseData[dateStr] = json.prev_close;
+        
+        // Store officialNavUSD for this date
+        if(!window.officialNavData) window.officialNavData = {};
+        if(json.official_nav) window.officialNavData[dateStr] = json.official_nav;
+        
+        return Array.isArray(json.data) ? json.data : [];
+      } else {
+        // Backwards compatibility
+        return Array.isArray(json) ? json : [];
+      }
+    }
+
+    function formatDate(d){
+      const y = d.getFullYear(), m = pad2(d.getMonth()+1), day = pad2(d.getDate());
+      return `${y}-${m}-${day}`;
+    }
+
+    async function fetchLastNDays(n=7){
+      const out = [];
+      const today = new Date();
+      for(let i=0; i<n; i++){
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        const dateStr = formatDate(d);
+        try{
+          const rows = await fetchOneDate(dateStr);
+          if(rows.length) out.push({date:dateStr, rows});
+        }catch(e){
+          console.warn('Failed to fetch', dateStr, e);
+        }
+      }
+      return out;
+    }
+    
+    // Calculate performance vs previous close
+    function calculatePerformanceVsPrevClose(prices, prevClose){
+      if(!prevClose) return prices.map(()=>null);
+      
+      return prices.map(price => {
+        if(price == null || price === undefined) return null;
+        // Calculate return as (price/prevClose - 1)
+        const ret = (price / prevClose - 1);
+        if(performanceUnit === 'bps'){
+          return Math.round(ret * 10000); // Convert to basis points
+        } else {
+          return Math.round(ret * prevClose * 100); // Convert to cents per share
+        }
+      });
+    }
+    
+    // Calculate average imbalance over a time window
+    function calculateAvgImbalance(row, startTime, endTime, sectionType){
+      const imbalances = [];
+      
+      if(sectionType === 'minute'){
+        // Parse start and end times (HH:MM format)
+        const [startH, startM] = startTime.split(':').map(x => parseInt(x));
+        const [endH, endM] = endTime.split(':').map(x => parseInt(x));
+        
+        // Sample every minute
+        for(let h = startH; h <= endH; h++){
+          const minStart = (h === startH) ? startM : 0;
+          const minEnd = (h === endH) ? endM : 59;
+          
+          for(let m = minStart; m <= minEnd; m++){
+            const key = `0${h}${pad2(m)}00`;
+            if(row[`imb_${key}`] != null){
+              imbalances.push(row[`imb_${key}`]);
+            }
+          }
+        }
+      } else if(sectionType === 'second'){
+        // Parse start and end times (HH:MM format)
+        const [startH, startM] = startTime.split(':').map(x => parseInt(x));
+        const [endH, endM] = endTime.split(':').map(x => parseInt(x));
+        
+        // Sample every second for maximum accuracy
+        for(let m = startM; m <= endM; m++){
+          for(let s = 0; s < 60; s++){
+            const key = `0${startH}${pad2(m)}${pad2(s)}`;
+            if(row[`imb_${key}`] != null){
+              imbalances.push(row[`imb_${key}`]);
+            }
+          }
+        }
+      }
+      
+      if(imbalances.length === 0) return 0; // Return 0 if no data (will be treated as sign=1)
+      
+      const avgImb = imbalances.reduce((a,b) => a+b, 0) / imbalances.length;
+      return avgImb;
+    }
+    
+    // Get imbalance sign for P&L calculation
+    function getImbalanceSign(avgImbalance){
+      if(avgImbalance === 0) return 1; // Neutral or no data
+      return avgImbalance > 0 ? 1 : -1;
+    }
+    
+    // ===== Load Multiple Dates =====
+    async function loadMultipleDates(dateString){
+      // Parse the comma-separated dates
+      const dates = dateString.split(',').map(d => d.trim()).filter(d => d.length > 0);
+      
+      // Validate date format (yyyy-mm-dd)
+      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+      const validDates = dates.filter(date => dateRegex.test(date));
+      
+      if(validDates.length === 0){
+        alert('Please enter valid dates in yyyy-mm-dd format, separated by commas');
+        return;
+      }
+      
+      // Show loading indicator
+      const btn = document.getElementById('loadMultipleDatesBtn');
+      const originalText = btn.textContent;
+      btn.textContent = 'Loading...';
+      btn.disabled = true;
+      
+      try {
+        const allRows = [];
+        const failedDates = [];
+        
+        // Fetch each date
+        for(const dateStr of validDates){
+          try{
+            const rows = await fetchOneDate(dateStr);
+            if(rows.length){
+              allRows.push({date: dateStr, rows});
+            } else {
+              failedDates.push(dateStr);
+            }
+          }catch(e){
+            console.warn('Failed to fetch', dateStr, e);
+            failedDates.push(dateStr);
+          }
+        }
+        
+        if(allRows.length === 0){
+          alert('No data found for any of the specified dates');
+          return;
+        }
+        
+        // Clear existing data and selections
+        selectedDatesSet.clear();
+        allData = [];
+        
+        // Process and combine all data
+        for(const pack of allRows){
+          selectedDatesSet.add(pack.date);
+          const wide = pivotRowsToWide(pack.rows);
+          allData = allData.concat(wide);
+        }
+        
+        // Update UI
+        createDateControls();
+        setupBaselineSelectors();
+        setupViewToggle();
+        setupMultiDateControls();
+        updateMultiDateControls();
+        updateCharts();
+        updateStatisticsCards();
+        updateSummaryTable();
+        
+        // Show message about failed dates if any
+        if(failedDates.length > 0){
+          alert(`Loaded ${allRows.length} date(s) successfully.\nNo data found for: ${failedDates.join(', ')}`);
+        } else {
+          // Clear the input field on successful load
+          document.getElementById('multipleDatesInput').value = '';
+        }
+        
+      } catch(e) {
+        console.error('Error loading multiple dates:', e);
+        alert('Error loading dates. Please try again.');
+      } finally {
+        // Reset button
+        btn.textContent = originalText;
+        btn.disabled = false;
+      }
+    }
+    
+    // ===== Classifications System =====
+    async function loadClassifications(){
+      const btn = document.getElementById('loadClassificationsBtn');
+      const status = document.getElementById('classificationsStatus');
+      
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+      status.textContent = 'Fetching classifications...';
+      
+      try {
+        // For now, load from the uploaded CSV file
+        // In production, this would be an API call
+        const response = await fetch('/api/classifications');
+        
+        if(!response.ok){
+          // Fallback to loading from a local file if API not available
+          // You can replace this with actual CSV parsing if needed
+          throw new Error('API not available');
+        }
+        
+        classificationsData = await response.json();
+        
+        // Build metadata about columns
+        analyzeColumns();
+        
+        // Create lookup by date
+        classificationsByDate = {};
+        classificationsData.forEach(row => {
+          if(row.business_date) {
+            classificationsByDate[row.business_date] = row;
+          }
+        });
+        
+        // Show filters UI
+        document.getElementById('patternFilters').classList.remove('hidden');
+        status.textContent = `Loaded ${classificationsData.length} dates`;
+        
+        // Populate row label dropdown
+        populateRowLabelDropdown();
+        
+        // Initialize with one filter
+        addFilter();
+        
+      } catch(e) {
+        console.error('Error loading classifications:', e);
+        status.textContent = 'Error loading classifications';
+        
+        // For demo purposes, create mock data structure
+        alert('Classifications API not available. Using demo mode.');
+        setupDemoClassifications();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Refresh Classifications';
+      }
+    }
+    
+    function analyzeColumns(){
+      if(classificationsData.length === 0) return;
+      
+      columnMetadata = {};
+      const sample = classificationsData[0];
+      
+      for(const col in sample){
+        const values = classificationsData.map(row => row[col]);
+        const uniqueValues = [...new Set(values)];
+        
+        // Check if this is a date column (business_date or other date-like columns)
+        const isDateColumn = col === 'business_date' || col.includes('_date');
+        
+        // Check if numeric
+        const isNumeric = values.every(v => v === null || v === '' || !isNaN(v));
+        
+        columnMetadata[col] = {
+          type: isDateColumn ? 'date' : (isNumeric ? 'numeric' : 'text'),
+          uniqueValues: (isNumeric || isDateColumn) ? [] : uniqueValues.sort(),
+          min: isNumeric ? Math.min(...values.filter(v => !isNaN(v))) : (isDateColumn ? Math.min(...values) : null),
+          max: isNumeric ? Math.max(...values.filter(v => !isNaN(v))) : (isDateColumn ? Math.max(...values) : null)
+        };
+      }
+    }
+    
+    function populateRowLabelDropdown(){
+      const select = document.getElementById('rowLabelSelect');
+      const select2 = document.getElementById('rowLabelSelect2');
+      if(!select || !select2) return;
+      
+      // Clear existing options except "None"
+      select.innerHTML = '<option value="none">None</option>';
+      select2.innerHTML = '<option value="none">None</option>';
+      
+      if(Object.keys(columnMetadata).length === 0) return;
+      
+      // Add all text/categorical columns (excluding business_date and numeric-only columns)
+      const columns = Object.keys(columnMetadata).sort();
+      
+      columns.forEach(col => {
+        // Skip business_date and numeric columns, prefer text/categorical fields
+        if(col === 'business_date') return;
+        
+        const meta = columnMetadata[col];
+        
+        // Include text columns and numeric columns that have labels/categories
+        if(meta.type === 'text' || (meta.type === 'numeric' && meta.uniqueValues.length > 0 && meta.uniqueValues.length < 50)){
+          const option = document.createElement('option');
+          option.value = col;
+          option.textContent = col.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+          select.appendChild(option);
+          
+          // Clone for second dropdown
+          const option2 = option.cloneNode(true);
+          select2.appendChild(option2);
+        }
+      });
+      
+      // Set default to meta_group if available for first dropdown
+      if(columns.includes('meta_group')){
+        select.value = 'meta_group';
+        selectedRowLabel = 'meta_group';
+      }
+      
+      // Set default to behavior_label if available for second dropdown
+      if(columns.includes('behavior_label')){
+        select2.value = 'behavior_label';
+        selectedRowLabel2 = 'behavior_label';
+      }
+    }
+    
+    function addFilter(){
+      const container = document.getElementById('filterControls');
+      const filterId = `filter-${Date.now()}`;
+      
+      const filterRow = document.createElement('div');
+      filterRow.className = 'filter-row';
+      filterRow.id = filterId;
+      
+      // Column selector
+      const colSelect = document.createElement('select');
+      colSelect.className = 'filter-column';
+      colSelect.innerHTML = '<option value="">Select column...</option>';
+      
+      Object.keys(columnMetadata).forEach(col => {
+        const opt = document.createElement('option');
+        opt.value = col;
+        opt.textContent = col.replace(/_/g, ' ');
+        colSelect.appendChild(opt);
+      });
+      
+      // Operator selector
+      const opSelect = document.createElement('select');
+      opSelect.className = 'filter-operator';
+      opSelect.innerHTML = '<option value="">...</option>';
+      
+      // Value input (will be replaced based on column type)
+      const valueContainer = document.createElement('div');
+      valueContainer.className = 'filter-value';
+      
+      // Remove button
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'filter-remove';
+      removeBtn.textContent = '✕';
+      removeBtn.onclick = () => {
+        filterRow.remove();
+        activeFilters = activeFilters.filter(f => f.id !== filterId);
+      };
+      
+      // Column change handler
+      colSelect.addEventListener('change', () => {
+        const col = colSelect.value;
+        if(!col) return;
+        
+        const meta = columnMetadata[col];
+        
+        // Update operators based on type
+        if(meta.type === 'date'){
+          opSelect.innerHTML = `
+            <option value="=">equals</option>
+            <option value="!=">not equals</option>
+            <option value=">">after</option>
+            <option value=">=">on or after</option>
+            <option value="<">before</option>
+            <option value="<=">on or before</option>
+          `;
+          
+          // Create date input
+          const input = document.createElement('input');
+          input.type = 'date';
+          input.placeholder = 'yyyy-mm-dd';
+          input.style.width = '100%';
+          input.style.padding = '4px';
+          valueContainer.innerHTML = '';
+          valueContainer.appendChild(input);
+          
+        } else if(meta.type === 'numeric'){
+          opSelect.innerHTML = `
+            <option value="=">=</option>
+            <option value="!=">≠</option>
+            <option value=">">></option>
+            <option value=">=">≥</option>
+            <option value="<"><</option>
+            <option value="<=">≤</option>
+          `;
+          
+          // Create numeric input
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.step = 'any';
+          input.placeholder = `${meta.min} to ${meta.max}`;
+          input.style.width = '100%';
+          input.style.padding = '4px';
+          valueContainer.innerHTML = '';
+          valueContainer.appendChild(input);
+          
+        } else {
+          opSelect.innerHTML = `
+            <option value="in">in</option>
+            <option value="not in">not in</option>
+            <option value="=">equals</option>
+            <option value="!=">not equals</option>
+          `;
+          
+          // Create multi-select dropdown
+          createMultiSelect(valueContainer, meta.uniqueValues);
+        }
+      });
+      
+      filterRow.appendChild(colSelect);
+      filterRow.appendChild(opSelect);
+      filterRow.appendChild(valueContainer);
+      filterRow.appendChild(removeBtn);
+      container.appendChild(filterRow);
+    }
+    
+    function createMultiSelect(container, options){
+      container.innerHTML = '';
+      
+      const selected = new Set();
+      
+      const tags = document.createElement('div');
+      tags.className = 'multi-select-tags';
+      tags.innerHTML = '<span style="color:#9ca3af;font-size:12px;">Click to select...</span>';
+      
+      const dropdown = document.createElement('div');
+      dropdown.className = 'multi-select-dropdown';
+      
+      options.forEach(opt => {
+        const item = document.createElement('div');
+        item.className = 'multi-select-option';
+        item.textContent = opt || '(empty)';
+        item.onclick = (e) => {
+          e.stopPropagation();
+          if(selected.has(opt)){
+            selected.delete(opt);
+            item.classList.remove('selected');
+          } else {
+            selected.add(opt);
+            item.classList.add('selected');
+          }
+          updateTags();
+        };
+        dropdown.appendChild(item);
+      });
+      
+      const updateTags = () => {
+        if(selected.size === 0){
+          tags.innerHTML = '<span style="color:#9ca3af;font-size:12px;">Click to select...</span>';
+        } else {
+          tags.innerHTML = Array.from(selected).map(v => 
+            `<span class="multi-select-tag">${v || '(empty)'}</span>`
+          ).join('');
+        }
+        tags.dataset.values = JSON.stringify(Array.from(selected));
+      };
+      
+      tags.onclick = () => {
+        dropdown.classList.toggle('active');
+      };
+      
+      document.addEventListener('click', (e) => {
+        if(!container.contains(e.target)){
+          dropdown.classList.remove('active');
+        }
+      });
+      
+      const wrapper = document.createElement('div');
+      wrapper.className = 'multi-select';
+      wrapper.appendChild(tags);
+      wrapper.appendChild(dropdown);
+      container.appendChild(wrapper);
+    }
+    
+    function applyFilters(){
+      // Collect all active filters
+      activeFilters = [];
+      
+      document.querySelectorAll('.filter-row').forEach(row => {
+        const col = row.querySelector('.filter-column').value;
+        const op = row.querySelector('.filter-operator').value;
+        const valueEl = row.querySelector('.filter-value input, .filter-value .multi-select-tags');
+        
+        if(!col || !op || !valueEl) return;
+        
+        let value;
+        const meta = columnMetadata[col];
+        
+        if(valueEl.tagName === 'INPUT'){
+          if(meta.type === 'date'){
+            // Date input - keep as string
+            value = valueEl.value;
+            if(!value) return;
+          } else {
+            // Numeric input
+            value = parseFloat(valueEl.value);
+            if(isNaN(value)) return;
+          }
+        } else {
+          // Multi-select (text values)
+          const values = valueEl.dataset.values;
+          if(!values) return;
+          value = JSON.parse(values);
+          if(value.length === 0) return;
+        }
+        
+        activeFilters.push({col, op, value});
+      });
+      
+      if(activeFilters.length === 0){
+        document.getElementById('queryResults').classList.add('hidden');
+        return;
+      }
+      
+      // Apply filters to data
+      const matchingRows = classificationsData.filter(row => {
+        return activeFilters.every(filter => {
+          const rowValue = row[filter.col];
+          
+          // Check if this is a date comparison
+          const meta = columnMetadata[filter.col];
+          if(meta.type === 'date'){
+            // Date comparison - both values are strings in yyyy-mm-dd format
+            switch(filter.op){
+              case '=': return rowValue === filter.value;
+              case '!=': return rowValue !== filter.value;
+              case '>': return rowValue > filter.value;
+              case '>=': return rowValue >= filter.value;
+              case '<': return rowValue < filter.value;
+              case '<=': return rowValue <= filter.value;
+              default: return true;
+            }
+          }
+          
+          // Numeric or text comparison
+          switch(filter.op){
+            case '=': return rowValue == filter.value;
+            case '!=': return rowValue != filter.value;
+            case '>': return parseFloat(rowValue) > filter.value;
+            case '>=': return parseFloat(rowValue) >= filter.value;
+            case '<': return parseFloat(rowValue) < filter.value;
+            case '<=': return parseFloat(rowValue) <= filter.value;
+            case 'in': return filter.value.includes(rowValue);
+            case 'not in': return !filter.value.includes(rowValue);
+            default: return true;
+          }
+        });
+      });
+      
+      // Show results
+      const resultCount = document.getElementById('resultCount');
+      const resultDates = document.getElementById('resultDates');
+      const queryResults = document.getElementById('queryResults');
+      
+      resultCount.textContent = matchingRows.length;
+      
+      if(matchingRows.length > 0){
+        const dates = matchingRows.map(r => r.business_date);
+        resultDates.innerHTML = dates.slice(0, 20).join(', ') + 
+          (dates.length > 20 ? `, ... (${dates.length - 20} more)` : '');
+        
+        // Add Load button
+        if(!document.getElementById('loadFilteredDatesBtn')){
+          const loadBtn = document.createElement('button');
+          loadBtn.id = 'loadFilteredDatesBtn';
+          loadBtn.className = 'btn';
+          loadBtn.textContent = 'Load These Dates';
+          loadBtn.style.marginTop = '10px';
+          loadBtn.onclick = () => loadFilteredDates(dates);
+          queryResults.appendChild(loadBtn);
+        }
+      } else {
+        resultDates.innerHTML = 'No matching dates found';
+      }
+      
+      queryResults.classList.remove('hidden');
+    }
+    
+    async function loadFilteredDates(dates){
+      // Use the existing loadMultipleDates function
+      const dateString = dates.join(', ');
+      await loadMultipleDates(dateString);
+      
+      // After loading, add classification badges to date controls
+      updateDateControlsWithClassifications();
+    }
+    
+    function updateDateControlsWithClassifications(){
+      if(Object.keys(classificationsByDate).length === 0) return;
+      
+      document.querySelectorAll('.date-checkbox').forEach(div => {
+        const checkbox = div.querySelector('input[type="checkbox"]');
+        if(!checkbox) return;
+        
+        const date = checkbox.value;
+        const classification = classificationsByDate[date];
+        
+        if(classification){
+          // Remove existing badge if any
+          const existingBadge = div.querySelector('.classification-badge');
+          if(existingBadge) existingBadge.remove();
+          
+          // Add new badge
+          const badge = document.createElement('span');
+          badge.className = 'classification-badge';
+          badge.title = `${classification.meta_classification || 'Unclassified'}`;
+          badge.textContent = classification.meta_group || classification.behavior_label || 'Info';
+          div.appendChild(badge);
+        }
+      });
+    }
+    
+    function setupDemoClassifications(){
+      // Demo data for testing when API not available
+      classificationsData = [
+        {business_date: '2025-01-15', meta_group: 'Reversal', late_imb_bil: 1.5, is_fed_day: 1},
+        {business_date: '2025-01-16', meta_group: 'Build', late_imb_bil: -2.1, is_month_end: 1},
+        {business_date: '2025-01-17', meta_group: 'Flat', late_imb_bil: 0.3, is_fed_day: 0}
+      ];
+      
+      analyzeColumns();
+      classificationsByDate = {};
+      classificationsData.forEach(row => {
+        classificationsByDate[row.business_date] = row;
+      });
+      
+      document.getElementById('patternFilters').classList.remove('hidden');
+      document.getElementById('classificationsStatus').textContent = 'Demo mode - 3 dates';
+      addFilter();
+    }
+
+    // ===== Date Controls =====
+    function createDateControls(){
+      const container = document.getElementById('dateControls');
+      container.innerHTML = '';
+      
+      // Get unique dates from allData
+      const dates = [...new Set(allData.map(r => r.business_date))].sort();
+      
+      dates.forEach(date => {
+        const div = document.createElement('div');
+        div.className = 'date-checkbox';
+        
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.id = `date-${date}`;
+        checkbox.value = date;
+        checkbox.checked = selectedDatesSet.has(date);
+        checkbox.addEventListener('change', () => {
+          if(checkbox.checked) {
+            selectedDatesSet.add(date);
+          } else {
+            selectedDatesSet.delete(date);
+          }
+          updateMultiDateControls();
+          updateCharts();
+          updateStatisticsCards();
+          updateSummaryTable();
+        });
+        
+        const label = document.createElement('label');
+        label.htmlFor = `date-${date}`;
+        label.textContent = date;
+        
+        div.appendChild(checkbox);
+        div.appendChild(label);
+        
+        // Add classification badge if available
+        const classification = classificationsByDate[date];
+        if(classification){
+          const badge = document.createElement('span');
+          badge.className = 'classification-badge';
+          badge.title = `${classification.meta_classification || 'Unclassified'}\n` +
+                        `Event: ${classification.event_prefix || 'N/A'}\n` +
+                        `Behavior: ${classification.behavior_label || 'N/A'}`;
+          badge.textContent = classification.meta_group || classification.behavior_label || 'Info';
+          div.appendChild(badge);
+        }
+        
+        container.appendChild(div);
+      });
+    }
+
+    // ===== Multi-date Controls =====
+    function updateMultiDateControls(){
+      const controls = document.getElementById('multiDateImbalanceControls');
+      const perfControls = document.getElementById('performanceLineControls');
+      
+      if(selectedDatesSet.size > 1) {
+        controls.classList.remove('hidden');
+        // Show performance line controls only in performance mode with multiple dates
+        if(viewMode === 'performance') {
+          perfControls.style.display = 'flex';
+        } else {
+          perfControls.style.display = 'none';
+        }
+      } else {
+        controls.classList.add('hidden');
+        imbalanceMode = 'show'; // Reset to default when single date
+        performanceMode = 'show'; // Reset performance mode too
+        document.querySelectorAll('.imb-btn').forEach(b=>b.classList.remove('active'));
+        document.getElementById('imbShowBtn').classList.add('active');
+        document.getElementById('perfShowBtn').classList.add('active');
+      }
+    }
+
+    function setupMultiDateControls(){
+      document.getElementById('imbShowBtn').addEventListener('click', function(){
+        imbalanceMode='show';
+        document.querySelectorAll('#imbShowBtn, #imbAverageBtn, #imbHideBtn').forEach(b=>b.classList.remove('active'));
+        this.classList.add('active');
+        updateCharts();
+      });
+      
+      document.getElementById('imbAverageBtn').addEventListener('click', function(){
+        imbalanceMode='average';
+        document.querySelectorAll('#imbShowBtn, #imbAverageBtn, #imbHideBtn').forEach(b=>b.classList.remove('active'));
+        this.classList.add('active');
+        updateCharts();
+      });
+      
+      document.getElementById('imbHideBtn').addEventListener('click', function(){
+        imbalanceMode='hide';
+        document.querySelectorAll('#imbShowBtn, #imbAverageBtn, #imbHideBtn').forEach(b=>b.classList.remove('active'));
+        this.classList.add('active');
+        updateCharts();
+      });
+      
+      // Performance line controls
+      document.getElementById('perfShowBtn').addEventListener('click', function(){
+        performanceMode='show';
+        document.querySelectorAll('#perfShowBtn, #perfAverageBtn, #perfHideBtn').forEach(b=>b.classList.remove('active'));
+        this.classList.add('active');
+        updateCharts();
+      });
+      
+      document.getElementById('perfAverageBtn').addEventListener('click', function(){
+        performanceMode='average';
+        document.querySelectorAll('#perfShowBtn, #perfAverageBtn, #perfHideBtn').forEach(b=>b.classList.remove('active'));
+        this.classList.add('active');
+        updateCharts();
+      });
+      
+      document.getElementById('perfHideBtn').addEventListener('click', function(){
+        performanceMode='hide';
+        document.querySelectorAll('#perfShowBtn, #perfAverageBtn, #perfHideBtn').forEach(b=>b.classList.remove('active'));
+        this.classList.add('active');
+        updateCharts();
+      });
+    }
+
+    // ===== View Mode Toggle =====
+    function setupViewToggle(){
+      document.getElementById('priceViewBtn').addEventListener('click', ()=>{
+        viewMode='price';
+        document.getElementById('priceViewBtn').className='btn';
+        document.getElementById('performanceViewBtn').className='btn secondary';
+        document.getElementById('performanceControls').classList.add('hidden');
+        document.getElementById('plSignControls').classList.add('hidden');
+        document.getElementById('imbWindowControls').classList.add('hidden');
+        document.getElementById('customImbWindows').classList.add('hidden');
+        document.getElementById('minuteLegendLabel').textContent='Price';
+        document.getElementById('secondLegendLabel').textContent='Price';
+        updateMultiDateControls(); // Update to hide performance line controls
+        updateCharts();
+        updateStatisticsCards();
+      });
+      document.getElementById('performanceViewBtn').addEventListener('click', ()=>{
+        viewMode='performance';
+        document.getElementById('priceViewBtn').className='btn secondary';
+        document.getElementById('performanceViewBtn').className='btn';
+        document.getElementById('performanceControls').classList.remove('hidden');
+        document.getElementById('plSignControls').classList.remove('hidden');
+        document.getElementById('minuteLegendLabel').textContent='Performance';
+        document.getElementById('secondLegendLabel').textContent='Performance';
+        updateMultiDateControls(); // Update to show performance line controls if multi-date
+        updateCharts();
+        updateStatisticsCards();
+      });
+      
+      // Add performance unit change listener
+      document.getElementById('performanceUnit').addEventListener('change', (e)=>{
+        performanceUnit = e.target.value;
+        if(viewMode === 'performance') {
+          updateCharts();
+          updateStatisticsCards();
+        }
+      });
+      
+      // P&L Sign toggle listener
+      document.getElementById('plSignToggle').addEventListener('change', (e)=>{
+        plSignEnabled = e.target.checked;
+        document.getElementById('imbWindowControls').classList.toggle('hidden', !plSignEnabled);
+        document.getElementById('customImbWindows').classList.add('hidden'); // Hide custom by default
+        if(viewMode === 'performance') {
+          updateCharts();
+          updateStatisticsCards();
+          updateSummaryTable();
+        }
+      });
+      
+      // Pre 3:50 window selector
+      document.getElementById('preImbWindow').addEventListener('change', (e)=>{
+        const value = e.target.value;
+        if(value === 'custom'){
+          document.getElementById('customImbWindows').classList.remove('hidden');
+        } else {
+          document.getElementById('customImbWindows').classList.add('hidden');
+          const [start, end] = value.split('-');
+          preImbWindow = {start, end};
+          if(plSignEnabled && viewMode === 'performance') {
+            updateCharts();
+            updateStatisticsCards();
+            updateSummaryTable();
+          }
+          // Update performance summary charts if on that tab
+          if(currentTab === 'performanceSummary'){
+            updatePerformanceSummaryCharts();
+          }
+        }
+      });
+      
+      // Post 3:50 window selector
+      document.getElementById('postImbWindow').addEventListener('change', (e)=>{
+        const value = e.target.value;
+        if(value === 'custom'){
+          document.getElementById('customImbWindows').classList.remove('hidden');
+        } else {
+          document.getElementById('customImbWindows').classList.add('hidden');
+          const [start, end] = value.split('-');
+          postImbWindow = {start, end};
+          if(plSignEnabled && viewMode === 'performance') {
+            updateCharts();
+            updateStatisticsCards();
+            updateSummaryTable();
+          }
+          // Update performance summary charts if on that tab
+          if(currentTab === 'performanceSummary'){
+            updatePerformanceSummaryCharts();
+          }
+        }
+      });
+      
+      // Custom time window inputs
+      ['preImbStart', 'preImbEnd', 'postImbStart', 'postImbEnd'].forEach(id => {
+        document.getElementById(id).addEventListener('change', (e)=>{
+          // Update the window based on which input changed
+          if(id.startsWith('pre')){
+            const start = document.getElementById('preImbStart').value;
+            const end = document.getElementById('preImbEnd').value;
+            preImbWindow = {start, end};
+          } else {
+            const start = document.getElementById('postImbStart').value;
+            const end = document.getElementById('postImbEnd').value;
+            postImbWindow = {start, end};
+          }
+          if(plSignEnabled && viewMode === 'performance') {
+            updateCharts();
+            updateStatisticsCards();
+            updateSummaryTable();
+          }
+          // Update performance summary charts if on that tab
+          if(currentTab === 'performanceSummary'){
+            updatePerformanceSummaryCharts();
+          }
+        });
+      });
+    }
+
+    // ===== Baseline Selectors =====
+    function setupBaselineSelectors(){
+      const minuteSelect=document.getElementById('minuteBaseline');
+      const secondSelect=document.getElementById('secondBaseline');
+      const fullDaySelect=document.getElementById('fullDayBaseline');
+      minuteSelect.innerHTML=''; 
+      secondSelect.innerHTML='';
+      fullDaySelect.innerHTML='';
+
+      // Minute baseline (14:00 - 15:49)
+      for(let hour=14;hour<=15;hour++){
+        for(let minute=0; minute<60; minute++){
+          if(hour===15 && minute===50) break;
+          const timeStr=`${pad2(hour)}:${pad2(minute)}:00`;
+          const opt=document.createElement('option');
+          opt.value=minuteSelect.options.length;
+          opt.textContent=timeStr;
+          minuteSelect.appendChild(opt);
+        }
+      }
+      
+      // Second baseline (15:50 - 15:59)
+      for(let minute=50; minute<=59; minute++){
+        for(let second=0; second<60; second++){
+          const timeStr=`15:${pad2(minute)}:${pad2(second)}`;
+          const opt=document.createElement('option');
+          opt.value=secondSelect.options.length;
+          opt.textContent=timeStr;
+          secondSelect.appendChild(opt);
+        }
+      }
+      
+      // Full day baseline (8:30 - 16:00, 1-minute increments)
+      // Add prev close option first
+      const prevOpt = document.createElement('option');
+      prevOpt.value = '-1';
+      prevOpt.textContent = 'Prev Close';
+      fullDaySelect.appendChild(prevOpt);
+      
+      for(let totalMinutes=0; totalMinutes<450; totalMinutes++){
+        const baseTime = 8*60 + 30; // 8:30 in minutes
+        const currentTime = baseTime + totalMinutes;
+        const hours = Math.floor(currentTime/60);
+        const minutes = currentTime % 60;
+        const timeStr = `${pad2(hours)}:${pad2(minutes)}:00`;
+        const opt = document.createElement('option');
+        opt.value = totalMinutes;
+        opt.textContent = timeStr;
+        fullDaySelect.appendChild(opt);
+      }
+      fullDaySelect.value = '-1'; // Default to Prev Close
+
+      minuteSelect.addEventListener('change', (e)=>{
+        minuteBaselineIndex=parseInt(e.target.value);
+        if(viewMode==='performance') {
+          updateCharts();
+          updateStatisticsCards();
+        }
+      });
+      secondSelect.addEventListener('change', (e)=>{
+        secondBaselineIndex=parseInt(e.target.value);
+        if(viewMode==='performance') {
+          updateCharts();
+          updateStatisticsCards();
+        }
+      });
+      fullDaySelect.addEventListener('change', (e)=>{
+        fullDayBaselineIndex=parseInt(e.target.value);
+        if(viewMode==='performance') {
+          updateCharts();
+          updateStatisticsCards();
+        }
+      });
+    }
+
+    // ===== Calculate Performance (bps or cps) =====
+    function calculatePerformance(prices, baselineIndex){
+      if(!prices || prices.length===0 || baselineIndex>=prices.length) return [];
+      const baseline=prices[baselineIndex];
+      if(baseline==null || baseline===0) return prices.map(()=>null);
+      
+      if(performanceUnit === 'cps') {
+        // Calculate in cents per share
+        return prices.map(p => p!=null ? Math.round((p-baseline)*100) : null);
+      } else {
+        // Calculate in basis points
+        return prices.map(p => p!=null ? Math.round(((p-baseline)/baseline)*10000) : null);
+      }
+    }
+
+    // ===== Calculate Average Performance =====
+    function calculateAveragePerformance(rows, pricesExtractor, baselineIndex) {
+      if(!rows || rows.length === 0) return [];
+      
+      const allPerformances = rows.map(row => {
+        const prices = pricesExtractor(row);
+        return calculatePerformance(prices, baselineIndex);
+      });
+      
+      // Calculate average at each timestamp
+      const avgPerformance = [];
+      const numTimestamps = allPerformances[0]?.length || 0;
+      
+      for(let i = 0; i < numTimestamps; i++) {
+        const values = allPerformances.map(perf => perf[i]).filter(v => v !== null);
+        if(values.length > 0) {
+          const avg = values.reduce((a,b) => a+b, 0) / values.length;
+          avgPerformance.push(performanceUnit === 'cps' ? Math.round(avg) : Math.round(avg));
+        } else {
+          avgPerformance.push(null);
+        }
+      }
+      
+      return avgPerformance;
+    }
+
+    // ===== Statistics Cards =====
+    function updateStatisticsCards(){
+      const rows=allData.filter(r=>selectedDatesSet.has(r.business_date));
+      if(!rows.length){
+        document.getElementById('minuteStatsCards').innerHTML='';
+        document.getElementById('secondStatsCards').innerHTML='';
+        document.getElementById('fullDayStatsCards').innerHTML='';
+        return;
+      }
+
+      if(currentTab === 'split') {
+        // Calculate stats for minute chart (Pre 3:50)
+        const minuteStats = calculateDetailedStats(rows, 'minute');
+        renderDetailedStatsCards('minuteStatsCards', minuteStats);
+
+        // Calculate stats for second chart (Post 3:50)
+        const secondStats = calculateDetailedStats(rows, 'second');
+        renderDetailedStatsCards('secondStatsCards', secondStats);
+      } else {
+        // Calculate stats for full day chart
+        const fullDayStats = calculateDetailedStats(rows, 'fullday');
+        renderDetailedStatsCards('fullDayStatsCards', fullDayStats);
+      }
+    }
+
+    function calculateDetailedStats(rows, type){
+      const allPrices = [];
+      const allImbalances = [];
+      let baselineIndex;
+      
+      if(type === 'minute'){
+        baselineIndex = minuteBaselineIndex;
+        rows.forEach(row => {
+          const prices = [];
+          const imbalances = [];
+          for(let h=14;h<=15;h++){
+            for(let m=0;m<60;m++){
+              if(h===15 && m===50) break;
+              const key = `0${h}${pad2(m)}00`;
+              if(row[`price_${key}`]) prices.push(row[`price_${key}`]);
+              if(row[`imb_${key}`]) imbalances.push(row[`imb_${key}`]/IMB_SCALE);
+            }
+          }
+          
+          // Calculate average imbalance for signing (if enabled)
+          let avgImb = 0;
+          if(plSignEnabled){
+            avgImb = calculateAvgImbalance(row, preImbWindow.start, preImbWindow.end, 'minute');
+          }
+          
+          allPrices.push({prices, officialNav: null, avgImbalance: avgImb});
+          allImbalances.push(...imbalances);
+        });
+      } else if(type === 'second'){
+        baselineIndex = secondBaselineIndex;
+        rows.forEach(row => {
+          const prices = [];
+          const imbalances = [];
+          for(let m=50;m<=59;m++){
+            for(let s=0;s<60;s++){
+              const key = `015${pad2(m)}${pad2(s)}`;
+              if(row[`price_${key}`]) prices.push(row[`price_${key}`]);
+              if(row[`imb_${key}`]) imbalances.push(row[`imb_${key}`]/IMB_SCALE);
+            }
+          }
+          
+          // Calculate average imbalance for signing (if enabled)
+          let avgImb = 0;
+          if(plSignEnabled){
+            avgImb = calculateAvgImbalance(row, postImbWindow.start, postImbWindow.end, 'second');
+          }
+          
+          allPrices.push({prices, officialNav: row.official_nav, avgImbalance: avgImb});
+          allImbalances.push(...imbalances);
+        });
+      } else { // fullday
+        baselineIndex = fullDayBaselineIndex;
+        rows.forEach(row => {
+          const prices = [];
+          const imbalances = [];
+          for(let totalMinutes=0; totalMinutes<450; totalMinutes++){
+            const baseTime = 8*60 + 30;
+            const currentTime = baseTime + totalMinutes;
+            const hours = Math.floor(currentTime/60);
+            const minutes = currentTime % 60;
+            const key = `0${pad2(hours)}${pad2(minutes)}00`;
+            if(row[`price_${key}`]) prices.push(row[`price_${key}`]);
+            // Only collect imbalances from 14:00 onwards
+            if(hours >= 14 && row[`imb_${key}`]) {
+              imbalances.push(row[`imb_${key}`]/IMB_SCALE);
+            }
+          }
+          allPrices.push({prices, prevClose: row.prev_close});
+          allImbalances.push(...imbalances);
+        });
+      }
+
+      // Calculate aggregated stats across all selected dates
+      let rangePerf = {bps: 0, cps: 0};
+      let twapPerf = {bps: 0, cps: 0};
+      let forwardHigh = {bps: 0, cps: 0};
+      let forwardLow = {bps: 0, cps: 0};
+      let totalAvgImbalance = 0;
+      let validImbCount = 0;
+      
+      allPrices.forEach(priceData => {
+        // Extract prices and metadata based on type
+        let prices, prevClose, officialNav, avgImbalance;
+        
+        if(type === 'minute' || type === 'second'){
+          // minute and second both use the {prices, officialNav, avgImbalance} structure
+          prices = priceData.prices;
+          officialNav = priceData.officialNav;
+          avgImbalance = priceData.avgImbalance || 0;
+          prevClose = null;
+        } else {
+          // fullday uses {prices, prevClose} structure
+          prices = priceData.prices;
+          prevClose = priceData.prevClose;
+          officialNav = null;
+          avgImbalance = 0;
+        }
+        
+        // Track average imbalance across all dates
+        if(avgImbalance !== 0){
+          totalAvgImbalance += avgImbalance;
+          validImbCount++;
+        }
+        
+        // Get sign for P&L (only for minute/second sections when enabled)
+        const imbSign = (plSignEnabled && (type === 'minute' || type === 'second')) ? getImbalanceSign(avgImbalance) : 1;
+        
+        // Handle Prev Close baseline case (baselineIndex = -1)
+        let baseline, forwardPrices;
+        if(baselineIndex === -1 && prevClose){
+          // Use prev_close as baseline
+          baseline = prevClose;
+          forwardPrices = prices; // All prices are forward from prev close
+        } else {
+          // Use specific time index as baseline
+          const actualBaselineIndex = baselineIndex === -1 ? 0 : baselineIndex;
+          if(prices.length <= actualBaselineIndex) return;
+          baseline = prices[actualBaselineIndex];
+          forwardPrices = prices.slice(actualBaselineIndex);
+        }
+        
+        if(!baseline || baseline === 0) return;
+        
+        // For Post 3:50 section, use official_nav as the "last" price if available
+        const last = (type === 'second' && officialNav) ? officialNav : prices[prices.length - 1];
+        const twap = forwardPrices.reduce((a,b) => a+b, 0) / forwardPrices.length;
+        const max = Math.max(...forwardPrices);
+        const min = Math.min(...forwardPrices);
+        
+        // Range Performance (Last - Baseline) with signing
+        rangePerf.bps += (((last - baseline) / baseline) * 10000) * imbSign;
+        rangePerf.cps += ((last - baseline) * 100) * imbSign;
+        
+        // TWAP Performance (Last - TWAP) with signing
+        twapPerf.bps += (((last - twap) / twap) * 10000) * imbSign;
+        twapPerf.cps += ((last - twap) * 100) * imbSign;
+        
+        // Forward High (Max from baseline) with signing
+        forwardHigh.bps += (((max - baseline) / baseline) * 10000) * imbSign;
+        forwardHigh.cps += ((max - baseline) * 100) * imbSign;
+        
+        // Forward Low (Min from baseline) with signing
+        forwardLow.bps += (((min - baseline) / baseline) * 10000) * imbSign;
+        forwardLow.cps += ((min - baseline) * 100) * imbSign;
+      });
+      
+      // Average the results
+      const numDates = allPrices.length;
+      rangePerf.bps = Math.round(rangePerf.bps / numDates);
+      rangePerf.cps = Math.round(rangePerf.cps / numDates);
+      twapPerf.bps = Math.round(twapPerf.bps / numDates);
+      twapPerf.cps = Math.round(twapPerf.cps / numDates);
+      forwardHigh.bps = Math.round(forwardHigh.bps / numDates);
+      forwardHigh.cps = Math.round(forwardHigh.cps / numDates);
+      forwardLow.bps = Math.round(forwardLow.bps / numDates);
+      forwardLow.cps = Math.round(forwardLow.cps / numDates);
+      
+      // Total imbalance
+      const totalImbalance = allImbalances.reduce((a,b) => a+b, 0);
+      
+      // Average imbalance across all dates (for P&L signing banner)
+      const avgImbalanceAcrossDates = validImbCount > 0 ? totalAvgImbalance / validImbCount : 0;
+      
+      return {
+        rangePerf,
+        twapPerf,
+        forwardHigh,
+        forwardLow,
+        totalImbalance,
+        avgImbalance: avgImbalanceAcrossDates
+      };
+    }
+
+    function renderDetailedStatsCards(containerId, stats){
+      const container = document.getElementById(containerId);
+      const isPerformance = viewMode === 'performance';
+      
+      // Determine if we should show imbalance info (only for minute/second when P&L signing enabled)
+      const showImbInfo = plSignEnabled && (containerId === 'minuteStatsCards' || containerId === 'secondStatsCards');
+      const avgImb = stats.avgImbalance || 0;
+      const imbDirection = avgImb >= 0 ? 'buy' : 'sell';
+      const imbDirectionLabel = avgImb >= 0 ? 'BUY' : 'SELL';
+      const imbValueBillions = (avgImb / 1000000).toFixed(2); // Convert to billions for display
+      const isLowImb = Math.abs(avgImb) < 300000000; // $300M threshold
+      
+      // Apply border color class to container
+      if(showImbInfo){
+        container.classList.add(imbDirection + '-imbalance');
+        container.classList.remove(imbDirection === 'buy' ? 'sell-imbalance' : 'buy-imbalance');
+      } else {
+        container.classList.remove('buy-imbalance', 'sell-imbalance');
+      }
+      
+      // Build imbalance banner HTML
+      let imbBannerHTML = '';
+      if(showImbInfo && isPerformance){
+        imbBannerHTML = `
+          <div class="imbalance-banner">
+            <div>
+              <span style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Avg Imbalance:</span>
+              <span class="imbalance-value ${imbDirection}">$${Math.abs(parseFloat(imbValueBillions))}B</span>
+              <span class="imbalance-direction ${imbDirection}">${imbDirectionLabel}</span>
+              ${isLowImb ? '<span class="low-imb-badge">⚠️ Low Imb</span>' : ''}
+            </div>
+            <div style="font-size:11px; color:#94a3b8; font-style:italic;">
+              Performance signed by imbalance direction
+            </div>
+          </div>
+        `;
+      }
+      
+      if(isPerformance) {
+        // Show detailed performance stats
+        container.innerHTML = imbBannerHTML + `
+          <div class="stat-card">
+            <div class="stat-card-title">Range Performance</div>
+            <div class="stat-card-value ${stats.rangePerf.bps >= 0 ? 'positive' : 'negative'}">
+              ${stats.rangePerf.bps >= 0 ? '+' : ''}${stats.rangePerf.bps} bps
+            </div>
+            <div class="stat-card-subtitle">Last - First</div>
+            <div class="stat-card-cps">CPS: ${stats.rangePerf.cps >= 0 ? '+' : ''}${stats.rangePerf.cps}¢</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-title">TWAP Performance</div>
+            <div class="stat-card-value ${stats.twapPerf.bps >= 0 ? 'positive' : 'negative'}">
+              ${stats.twapPerf.bps >= 0 ? '+' : ''}${stats.twapPerf.bps} bps
+            </div>
+            <div class="stat-card-subtitle">Last - Avg</div>
+            <div class="stat-card-cps">CPS: ${stats.twapPerf.cps >= 0 ? '+' : ''}${stats.twapPerf.cps}¢</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-title">Forward High</div>
+            <div class="stat-card-value ${stats.forwardHigh.bps >= 0 ? 'positive' : 'negative'}">
+              ${stats.forwardHigh.bps >= 0 ? '+' : ''}${stats.forwardHigh.bps} bps
+            </div>
+            <div class="stat-card-subtitle">Max from baseline</div>
+            <div class="stat-card-cps">CPS: ${stats.forwardHigh.cps >= 0 ? '+' : ''}${stats.forwardHigh.cps}¢</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-title">Forward Low</div>
+            <div class="stat-card-value ${stats.forwardLow.bps >= 0 ? 'positive' : 'negative'}">
+              ${stats.forwardLow.bps >= 0 ? '+' : ''}${stats.forwardLow.bps} bps
+            </div>
+            <div class="stat-card-subtitle">Min from baseline</div>
+            <div class="stat-card-cps">CPS: ${stats.forwardLow.cps >= 0 ? '+' : ''}${stats.forwardLow.cps}¢</div>
+          </div>
+        `;
+      } else {
+        // Show simple price stats with total imbalance
+        const rows = allData.filter(r=>selectedDatesSet.has(r.business_date));
+        let priceRange = 0;
+        
+        rows.forEach(row => {
+          const prices = [];
+          if(containerId === 'minuteStatsCards'){
+            for(let h=14;h<=15;h++){
+              for(let m=0;m<60;m++){
+                if(h===15 && m===50) break;
+                const key = `price_0${h}${pad2(m)}00`;
+                if(row[key]) prices.push(row[key]);
+              }
+            }
+          } else {
+            for(let m=50;m<=59;m++){
+              for(let s=0;s<60;s++){
+                const key = `price_015${pad2(m)}${pad2(s)}`;
+                if(row[key]) prices.push(row[key]);
+              }
+            }
+          }
+          if(prices.length > 0){
+            priceRange += (prices[prices.length-1] - prices[0]);
+          }
+        });
+        
+        const avgPriceMove = priceRange / rows.length;
+        const avgImbalance = stats.totalImbalance / rows.length;
+        
+        container.innerHTML = `
+          <div class="stat-card">
+            <div class="stat-card-title">Total Imbalance</div>
+            <div class="stat-card-value ${stats.totalImbalance >= 0 ? 'positive' : 'negative'}">
+              $${numberFmt.format(Math.abs(stats.totalImbalance.toFixed(2)))}mm
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-title">Avg Imbalance</div>
+            <div class="stat-card-value ${avgImbalance >= 0 ? 'positive' : 'negative'}">
+              $${numberFmt.format(Math.abs(avgImbalance.toFixed(2)))}mm
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-title">Total Price Range</div>
+            <div class="stat-card-value ${priceRange >= 0 ? 'positive' : 'negative'}">
+              $${Math.abs(priceRange).toFixed(2)}
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-title">Avg Price Move</div>
+            <div class="stat-card-value ${avgPriceMove >= 0 ? 'positive' : 'negative'}">
+              $${Math.abs(avgPriceMove).toFixed(2)}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // ===== Extract Data Functions =====
+    function extractMinuteData(data){
+      const timestamps=[], datasets=[], priceDatasets=[];
+      for(let h=14;h<=15;h++){ 
+        for(let m=0;m<60;m++){ 
+          if(h===15 && m===50) break; 
+          timestamps.push(parseTimestamp(`0${h}${pad2(m)}00`)); 
+        }
+      }
+      
+      const colors=['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981','#ef4444','#6366f1','#14b8a6'];
+      let colorIndex=0;
+      const rows=data.filter(r=>selectedDatesSet.has(r.business_date));
+
+      // Handle imbalance based on mode
+      if(imbalanceMode === 'show'){
+        rows.forEach(row=>{
+          const imb=[], colorsArr=[];
+          for(let h=14;h<=15;h++){
+            for(let m=0;m<60;m++){
+              if(h===15 && m===50) break;
+              const ts=`0${h}${pad2(m)}00`;
+              const v=row[`imb_${ts}`];
+              const vv=(v||0)/IMB_SCALE;
+              imb.push(vv);
+              colorsArr.push((v||0)>=0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)');
+            }
+          }
+          datasets.push({
+            label:`${row.business_date} Imbalance ($mm)`, 
+            data:imb, 
+            backgroundColor:colorsArr, 
+            borderColor:colorsArr.map(c=>c.replace('0.6','1')), 
+            borderWidth:1, 
+            type:'bar', 
+            yAxisID:'y', 
+            barPercentage:0.8, 
+            categoryPercentage:0.9
+          });
+        });
+      } else if(imbalanceMode === 'average' && rows.length > 1){
+        // Calculate average imbalance
+        const avgImb = [];
+        const numTimestamps = timestamps.length;
+        for(let i = 0; i < numTimestamps; i++){
+          let sum = 0, count = 0;
+          for(let h=14;h<=15;h++){
+            for(let m=0;m<60;m++){
+              if(h===15 && m===50) break;
+              if(i === (h-14)*60 + m){
+                const ts=`0${h}${pad2(m)}00`;
+                rows.forEach(row => {
+                  const v = row[`imb_${ts}`];
+                  if(v !== null && v !== undefined){
+                    sum += v/IMB_SCALE;
+                    count++;
+                  }
+                });
+                break;
+              }
+            }
+          }
+          avgImb.push(count > 0 ? sum/count : 0);
+        }
+        
+        const colorsArr = avgImb.map(v => v >= 0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)');
+        datasets.push({
+          label:'Average Imbalance ($mm)', 
+          data:avgImb, 
+          backgroundColor:colorsArr, 
+          borderColor:colorsArr.map(c=>c.replace('0.6','1')), 
+          borderWidth:1, 
+          type:'bar', 
+          yAxisID:'y', 
+          barPercentage:0.8, 
+          categoryPercentage:0.9
+        });
+      }
+      // If imbalanceMode is 'hide', don't add imbalance datasets
+
+      // Handle price/performance lines based on view mode and performance mode
+      if(viewMode === 'performance'){
+        // Performance mode
+        if(performanceMode === 'average' || (performanceMode === 'show' && rows.length > 1)){
+          // Add average performance line
+          const avgPerf = calculateAveragePerformance(rows, row => {
+            const prices = [];
+            for(let h=14;h<=15;h++){
+              for(let m=0;m<60;m++){
+                if(h===15 && m===50) break;
+                const ts=`0${h}${pad2(m)}00`;
+                prices.push(row[`price_${ts}`]);
+              }
+            }
+            return prices;
+          }, minuteBaselineIndex);
+          
+          const lastValue = avgPerf[avgPerf.length-1];
+          const avgColor = lastValue >= 0 ? '#10b981' : '#ef4444';
+          
+          priceDatasets.push({
+            label:'Average Performance', 
+            data:avgPerf, 
+            borderColor:avgColor, 
+            backgroundColor:'transparent', 
+            borderWidth:3, 
+            type:'line', 
+            yAxisID:'y1', 
+            pointRadius:0, 
+            pointHoverRadius:4, 
+            tension:0.1
+          });
+        }
+        
+        // Add individual performance lines if mode is 'show'
+        if(performanceMode === 'show'){
+          rows.forEach(row=>{
+            const prices=[];
+            for(let h=14;h<=15;h++){ 
+              for(let m=0;m<60;m++){ 
+                if(h===15 && m===50) break; 
+                const ts=`0${h}${pad2(m)}00`; 
+                prices.push(row[`price_${ts}`]); 
+              }
+            }
+            const lineData=calculatePerformance(prices, minuteBaselineIndex); 
+            const label=`${row.business_date} Performance`; 
+            const last=lineData[lineData.length-1]; 
+            const color = last>=0?'#10b981':'#ef4444'; 
+            
+            priceDatasets.push({
+              label, 
+              data:lineData, 
+              borderColor:color, 
+              backgroundColor:'transparent', 
+              borderWidth:2, 
+              type:'line', 
+              yAxisID:'y1', 
+              pointRadius:0, 
+              pointHoverRadius:4, 
+              tension:0.1
+            });
+          });
+        }
+        // If performanceMode is 'hide', only show average (if it was added)
+      } else {
+        // Price mode - always show individual price lines
+        rows.forEach(row=>{
+          const prices=[];
+          for(let h=14;h<=15;h++){ 
+            for(let m=0;m<60;m++){ 
+              if(h===15 && m===50) break; 
+              const ts=`0${h}${pad2(m)}00`; 
+              prices.push(row[`price_${ts}`]); 
+            }
+          }
+          const color=colors[colorIndex%colors.length];
+          priceDatasets.push({
+            label:`${row.business_date} Price`, 
+            data:prices, 
+            borderColor:color, 
+            backgroundColor:'transparent', 
+            borderWidth:2, 
+            type:'line', 
+            yAxisID:'y1', 
+            pointRadius:0, 
+            pointHoverRadius:4, 
+            tension:0.1
+          });
+          colorIndex++;
+        });
+      }
+      
+      return {timestamps, datasets:[...datasets, ...priceDatasets]};
+    }
+
+    function extractSecondData(data){
+      const timestamps=[], datasets=[], priceDatasets=[];
+      for(let m=50;m<=59;m++){ 
+        for(let s=0;s<60;s++){ 
+          const ts=`015${pad2(m)}${pad2(s)}`; 
+          timestamps.push(parseTimestamp(ts)); 
+        } 
+      }
+      
+      const colors=['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981','#ef4444','#6366f1','#14b8a6'];
+      let colorIndex=0;
+      const rows=data.filter(r=>selectedDatesSet.has(r.business_date));
+
+      // Handle imbalance based on mode
+      if(imbalanceMode === 'show'){
+        rows.forEach(row=>{
+          const imb=[], colorsArr=[];
+          for(let m=50;m<=59;m++){
+            for(let s=0;s<60;s++){
+              const ts=`015${pad2(m)}${pad2(s)}`;
+              const v=row[`imb_${ts}`];
+              const vv=(v||0)/IMB_SCALE;
+              imb.push(vv);
+              colorsArr.push((v||0)>=0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)');
+            }
+          }
+          datasets.push({
+            label:`${row.business_date} Imbalance ($mm)`, 
+            data:imb, 
+            backgroundColor:colorsArr, 
+            borderColor:colorsArr.map(c=>c.replace('0.6','1')), 
+            borderWidth:1, 
+            type:'bar', 
+            yAxisID:'y', 
+            barPercentage:0.8, 
+            categoryPercentage:0.9
+          });
+        });
+      } else if(imbalanceMode === 'average' && rows.length > 1){
+        // Calculate average imbalance
+        const avgImb = [];
+        for(let m=50;m<=59;m++){
+          for(let s=0;s<60;s++){
+            const ts=`015${pad2(m)}${pad2(s)}`;
+            let sum = 0, count = 0;
+            rows.forEach(row => {
+              const v = row[`imb_${ts}`];
+              if(v !== null && v !== undefined){
+                sum += v/IMB_SCALE;
+                count++;
+              }
+            });
+            avgImb.push(count > 0 ? sum/count : 0);
+          }
+        }
+        
+        const colorsArr = avgImb.map(v => v >= 0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)');
+        datasets.push({
+          label:'Average Imbalance ($mm)', 
+          data:avgImb, 
+          backgroundColor:colorsArr, 
+          borderColor:colorsArr.map(c=>c.replace('0.6','1')), 
+          borderWidth:1, 
+          type:'bar', 
+          yAxisID:'y', 
+          barPercentage:0.8, 
+          categoryPercentage:0.9
+        });
+      }
+
+      // Handle price/performance lines based on view mode and performance mode
+      if(viewMode === 'performance'){
+        // Performance mode
+        if(performanceMode === 'average' || (performanceMode === 'show' && rows.length > 1)){
+          // Add average performance line
+          const avgPerf = calculateAveragePerformance(rows, row => {
+            const prices = [];
+            for(let m=50;m<=59;m++){
+              for(let s=0;s<60;s++){
+                const ts=`015${pad2(m)}${pad2(s)}`;
+                prices.push(row[`price_${ts}`]);
+              }
+            }
+            return prices;
+          }, secondBaselineIndex);
+          
+          const lastValue = avgPerf[avgPerf.length-1];
+          const avgColor = lastValue >= 0 ? '#10b981' : '#ef4444';
+          
+          priceDatasets.push({
+            label:'Average Performance', 
+            data:avgPerf, 
+            borderColor:avgColor, 
+            backgroundColor:'transparent', 
+            borderWidth:3, 
+            type:'line', 
+            yAxisID:'y1', 
+            pointRadius:0, 
+            pointHoverRadius:4, 
+            tension:0.1
+          });
+        }
+        
+        // Add individual performance lines if mode is 'show'
+        if(performanceMode === 'show'){
+          rows.forEach(row=>{
+            const prices=[];
+            for(let m=50;m<=59;m++){ 
+              for(let s=0;s<60;s++){ 
+                const ts=`015${pad2(m)}${pad2(s)}`; 
+                prices.push(row[`price_${ts}`]); 
+              } 
+            }
+            const lineData=calculatePerformance(prices, secondBaselineIndex); 
+            const label=`${row.business_date} Performance`; 
+            const last=lineData[lineData.length-1]; 
+            const color = last>=0?'#10b981':'#ef4444';
+            
+            priceDatasets.push({
+              label, 
+              data:lineData, 
+              borderColor:color, 
+              backgroundColor:'transparent', 
+              borderWidth:2, 
+              type:'line', 
+              yAxisID:'y1', 
+              pointRadius:0, 
+              pointHoverRadius:4, 
+              tension:0.1
+            });
+          });
+        }
+        // If performanceMode is 'hide', only show average (if it was added)
+      } else {
+        // Price mode - always show individual price lines
+        rows.forEach(row=>{
+          const prices=[];
+          for(let m=50;m<=59;m++){ 
+            for(let s=0;s<60;s++){ 
+              const ts=`015${pad2(m)}${pad2(s)}`; 
+              prices.push(row[`price_${ts}`]); 
+            } 
+          }
+          const color=colors[colorIndex%colors.length];
+          priceDatasets.push({
+            label:`${row.business_date} Price`, 
+            data:prices, 
+            borderColor:color, 
+            backgroundColor:'transparent', 
+            borderWidth:2, 
+            type:'line', 
+            yAxisID:'y1', 
+            pointRadius:0, 
+            pointHoverRadius:4, 
+            tension:0.1
+          });
+          colorIndex++;
+        });
+      }
+      
+      return {timestamps, datasets:[...datasets, ...priceDatasets]};
+    }
+    
+    // ===== Extract Full Day Data (8:30 - 16:00) =====
+    function extractFullDayData(data){
+      const timestamps=[], datasets=[], priceDatasets=[];
+      
+      // Generate timestamps for every minute from 8:30 to 16:00
+      for(let totalMinutes=0; totalMinutes<450; totalMinutes++){
+        const baseTime = 8*60 + 30; // 8:30 in minutes
+        const currentTime = baseTime + totalMinutes;
+        const hours = Math.floor(currentTime/60);
+        const minutes = currentTime % 60;
+        timestamps.push(`${pad2(hours)}:${pad2(minutes)}:00`);
+      }
+      
+      const colors=['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981','#ef4444','#6366f1','#14b8a6'];
+      let colorIndex=0;
+      const rows=data.filter(r=>selectedDatesSet.has(r.business_date));
+
+      // Handle imbalance based on mode (only for 14:00-16:00 range)
+      if(imbalanceMode === 'show'){
+        rows.forEach(row=>{
+          const imb=[], colorsArr=[];
+          
+          // Fill with nulls for 8:30 to 14:00
+          for(let i=0; i<330; i++){ // 330 minutes from 8:30 to 14:00
+            imb.push(null);
+            colorsArr.push('transparent');
+          }
+          
+          // Add actual imbalance data from 14:00 to 16:00
+          for(let h=14;h<=15;h++){
+            for(let m=0;m<60;m++){
+              if(h===15 && m===60) break; // Stop at 16:00
+              const ts=`0${h}${pad2(m)}00`;
+              const v=row[`imb_${ts}`];
+              const vv=(v||0)/IMB_SCALE;
+              imb.push(vv);
+              colorsArr.push((v||0)>=0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)');
+            }
+          }
+          
+          datasets.push({
+            label:`${row.business_date} Imbalance ($mm)`, 
+            data:imb, 
+            backgroundColor:colorsArr, 
+            borderColor:colorsArr.map(c=>c==='transparent' ? 'transparent' : c.replace('0.6','1')), 
+            borderWidth:1, 
+            type:'bar', 
+            yAxisID:'y', 
+            barPercentage:0.8, 
+            categoryPercentage:0.9
+          });
+        });
+      } else if(imbalanceMode === 'average' && rows.length > 1){
+        // Calculate average imbalance (only for 14:00-16:00)
+        const avgImb = [];
+        
+        // Fill with nulls for 8:30 to 14:00
+        for(let i=0; i<330; i++){
+          avgImb.push(null);
+        }
+        
+        // Calculate averages for 14:00 to 16:00
+        for(let h=14;h<=15;h++){
+          for(let m=0;m<60;m++){
+            if(h===15 && m===60) break;
+            const ts=`0${h}${pad2(m)}00`;
+            let sum = 0, count = 0;
+            rows.forEach(row => {
+              const v = row[`imb_${ts}`];
+              if(v !== null && v !== undefined){
+                sum += v/IMB_SCALE;
+                count++;
+              }
+            });
+            avgImb.push(count > 0 ? sum/count : null);
+          }
+        }
+        
+        const colorsArr = avgImb.map(v => v === null ? 'transparent' : (v >= 0 ? 'rgba(16,185,129,0.6)' : 'rgba(239,68,68,0.6)'));
+        datasets.push({
+          label:'Average Imbalance ($mm)', 
+          data:avgImb, 
+          backgroundColor:colorsArr, 
+          borderColor:colorsArr.map(c=>c==='transparent' ? 'transparent' : c.replace('0.6','1')), 
+          borderWidth:1, 
+          type:'bar', 
+          yAxisID:'y', 
+          barPercentage:0.8, 
+          categoryPercentage:0.9
+        });
+      }
+
+      // Handle price/performance lines
+      if(viewMode === 'performance'){
+        // Performance mode
+        if(performanceMode === 'average' || (performanceMode === 'show' && rows.length > 1)){
+          // Add average performance line
+          const avgPerf = calculateAveragePerformance(rows, row => {
+            const prices = [];
+            // Extract all prices from 8:30 to 16:00
+            for(let totalMinutes=0; totalMinutes<450; totalMinutes++){
+              const baseTime = 8*60 + 30;
+              const currentTime = baseTime + totalMinutes;
+              const hours = Math.floor(currentTime/60);
+              const minutes = currentTime % 60;
+              const ts = `0${pad2(hours)}${pad2(minutes)}00`;
+              prices.push(row[`price_${ts}`]);
+            }
+            return prices;
+          }, fullDayBaselineIndex === -1 ? 60 : fullDayBaselineIndex); // Use 9:30 if prev_close selected but avg doesn't work
+          
+          const lastValue = avgPerf[avgPerf.length-1];
+          const avgColor = lastValue >= 0 ? '#10b981' : '#ef4444';
+          
+          priceDatasets.push({
+            label:'Average Performance', 
+            data:avgPerf, 
+            borderColor:avgColor, 
+            backgroundColor:'transparent', 
+            borderWidth:3, 
+            type:'line', 
+            yAxisID:'y1', 
+            pointRadius:0, 
+            pointHoverRadius:4, 
+            tension:0.1
+          });
+        }
+        
+        // Add individual performance lines if mode is 'show'
+        if(performanceMode === 'show'){
+          rows.forEach(row=>{
+            const prices=[];
+            for(let totalMinutes=0; totalMinutes<450; totalMinutes++){
+              const baseTime = 8*60 + 30;
+              const currentTime = baseTime + totalMinutes;
+              const hours = Math.floor(currentTime/60);
+              const minutes = currentTime % 60;
+              const ts = `0${pad2(hours)}${pad2(minutes)}00`;
+              prices.push(row[`price_${ts}`]);
+            }
+            
+            // Check if we should use prev_close or selected baseline
+            let lineData;
+            if(fullDayBaselineIndex === -1 && row.prev_close){
+              // Use prev_close as baseline
+              lineData = calculatePerformanceVsPrevClose(prices, row.prev_close);
+            } else {
+              // Use selected time as baseline
+              lineData = calculatePerformance(prices, fullDayBaselineIndex === -1 ? 60 : fullDayBaselineIndex);
+            }
+            
+            const label=`${row.business_date} Performance`; 
+            const last=lineData[lineData.length-1]; 
+            const color = last>=0?'#10b981':'#ef4444'; 
+            
+            priceDatasets.push({
+              label, 
+              data:lineData, 
+              borderColor:color, 
+              backgroundColor:'transparent', 
+              borderWidth:2, 
+              type:'line', 
+              yAxisID:'y1', 
+              pointRadius:0, 
+              pointHoverRadius:4, 
+              tension:0.1
+            });
+          });
+        }
+      } else {
+        // Price mode - always show individual price lines
+        rows.forEach(row=>{
+          const prices=[];
+          for(let totalMinutes=0; totalMinutes<450; totalMinutes++){
+            const baseTime = 8*60 + 30;
+            const currentTime = baseTime + totalMinutes;
+            const hours = Math.floor(currentTime/60);
+            const minutes = currentTime % 60;
+            const ts = `0${pad2(hours)}${pad2(minutes)}00`;
+            prices.push(row[`price_${ts}`]);
+          }
+          const color=colors[colorIndex%colors.length];
+          priceDatasets.push({
+            label:`${row.business_date} Price`, 
+            data:prices, 
+            borderColor:color, 
+            backgroundColor:'transparent', 
+            borderWidth:2, 
+            type:'line', 
+            yAxisID:'y1', 
+            pointRadius:0, 
+            pointHoverRadius:4, 
+            tension:0.1
+          });
+          colorIndex++;
+        });
+      }
+      
+      return {timestamps, datasets:[...datasets, ...priceDatasets]};
+    }
+
+    function createChart(ctx, data){
+      let priceMin=Infinity, priceMax=-Infinity, imbMin=Infinity, imbMax=-Infinity;
+      data.datasets.forEach(ds=>{
+        if(ds.yAxisID==='y1'){ 
+          ds.data.forEach(v=>{ 
+            if(v!==null && v!==undefined){ 
+              priceMin=Math.min(priceMin,v); 
+              priceMax=Math.max(priceMax,v);
+            } 
+          }); 
+        }
+        else if(ds.yAxisID==='y'){ 
+          ds.data.forEach(v=>{ 
+            if(v!==null && v!==undefined){ 
+              imbMin=Math.min(imbMin,v); 
+              imbMax=Math.max(imbMax,v);
+            } 
+          }); 
+        }
+      });
+      
+      let pricePadding, priceTitle, priceFmt;
+      if(viewMode==='performance'){ 
+        if(performanceUnit === 'cps'){
+          pricePadding=Math.max(5,Math.abs(priceMax-priceMin)*0.1); 
+          priceTitle='Performance (¢/share)'; 
+          priceFmt=v=> (v>=0?'+':'')+v.toFixed(0)+'¢';
+        } else {
+          pricePadding=Math.max(5,Math.abs(priceMax-priceMin)*0.1); 
+          priceTitle='Performance (bps)'; 
+          priceFmt=v=> (v>=0?'+':'')+v.toFixed(0)+' bps';
+        }
+      }
+      else { 
+        pricePadding=0.5; 
+        priceTitle='Price ($)'; 
+        priceFmt=v=> '$'+(v??0).toFixed(2); 
+      }
+      const imbPadding = (imbMax - imbMin)*0.05 || 1;
+
+      return new Chart(ctx, {
+        type:'bar',
+        data:{ labels:data.timestamps, datasets:data.datasets },
+        options:{
+          responsive:true, 
+          maintainAspectRatio:false,
+          interaction:{mode:'index', intersect:false},
+          plugins:{
+            legend:{display:false},
+            tooltip:{
+              callbacks:{
+                label:(ctx)=>{
+                  if(ctx.dataset.label==='Max' || ctx.dataset.label==='Min') return null;
+                  let label=ctx.dataset.label? ctx.dataset.label+': ' : '';
+                  if(ctx.parsed.y!==null){
+                    if(ctx.dataset.yAxisID==='y1' && viewMode==='performance'){
+                      if(performanceUnit === 'cps'){
+                        label += (ctx.parsed.y>=0?'+':'') + ctx.parsed.y + '¢';
+                      } else {
+                        label += (ctx.parsed.y>=0?'+':'') + ctx.parsed.y + ' bps';
+                      }
+                    } else if(ctx.dataset.yAxisID==='y'){
+                      label += '$' + numberFmt.format(ctx.parsed.y) + 'mm';
+                    } else {
+                      label += '$' + (ctx.parsed.y??0).toFixed(2);
+                    }
+                  }
+                  return label;
+                },
+                filter:(ti)=> ti.dataset.label!=='Max' && ti.dataset.label!=='Min'
+              }
+            },
+            zoom:{ 
+              zoom:{ 
+                wheel:{enabled:true}, 
+                pinch:{enabled:true}, 
+                mode:'x' 
+              }, 
+              pan:{ 
+                enabled:true, 
+                mode:'x' 
+              } 
+            }
+          },
+          scales:{
+            x:{ 
+              grid:{display:true, color:'rgba(0,0,0,0.05)'}, 
+              ticks:{autoSkip:true, maxTicksLimit:20, maxRotation:45, minRotation:45} 
+            },
+            y:{
+              type:'linear', 
+              position:'left', 
+              display:true,
+              title:{display:true, text:'Imbalance ($mm)'},
+              min: imbMin===Infinity? undefined : imbMin - imbPadding,
+              max: imbMax===-Infinity? undefined : imbMax + imbPadding,
+              grid:{color:'rgba(0,0,0,0.05)'},
+              ticks:{ callback:(v)=> '$'+ numberFmt.format(v) + 'mm' }
+            },
+            y1:{
+              type:'linear', 
+              position:'right', 
+              display:true,
+              title:{display:true, text:priceTitle},
+              min: priceMin===Infinity? undefined : priceMin - pricePadding,
+              max: priceMax===-Infinity? undefined : priceMax + pricePadding,
+              grid:{ drawOnChartArea:false },
+              ticks:{ callback:priceFmt }
+            }
+          }
+        }
+      });
+    }
+    
+    // ===== Create Full Day Chart with Period Dividers =====
+    function createFullDayChart(ctx, data){
+      // Find prev_close values for annotation
+      const prevCloses = [];
+      data.datasets.forEach(ds => {
+        if(ds.yAxisID === 'y1' && ds.label && ds.label.includes('Price')){
+          // This is a price line, check if we have prev_close for this date
+          const date = ds.label.split(' ')[0]; // Extract date from label
+          const dataRow = allData.find(r => r.business_date === date);
+          if(dataRow && dataRow.prev_close){
+            prevCloses.push(dataRow.prev_close);
+          }
+        }
+      });
+      const avgPrevClose = prevCloses.length > 0 ? 
+        prevCloses.reduce((a,b) => a+b, 0) / prevCloses.length : null;
+      
+      let priceMin=Infinity, priceMax=-Infinity, imbMin=Infinity, imbMax=-Infinity;
+      data.datasets.forEach(ds=>{
+        if(ds.yAxisID==='y1'){ 
+          ds.data.forEach(v=>{ 
+            if(v!==null && v!==undefined){ 
+              priceMin=Math.min(priceMin,v); 
+              priceMax=Math.max(priceMax,v);
+            } 
+          }); 
+        }
+        else if(ds.yAxisID==='y'){ 
+          ds.data.forEach(v=>{ 
+            if(v!==null && v!==undefined){ 
+              imbMin=Math.min(imbMin,v); 
+              imbMax=Math.max(imbMax,v);
+            } 
+          }); 
+        }
+      });
+      
+      let pricePadding, priceTitle, priceFmt;
+      if(viewMode==='performance'){ 
+        if(performanceUnit === 'cps'){
+          pricePadding=Math.max(5,Math.abs(priceMax-priceMin)*0.1); 
+          priceTitle='Performance (¢/share)'; 
+          priceFmt=v=> (v>=0?'+':'')+v.toFixed(0)+'¢';
+        } else {
+          pricePadding=Math.max(5,Math.abs(priceMax-priceMin)*0.1); 
+          priceTitle='Performance (bps)'; 
+          priceFmt=v=> (v>=0?'+':'')+v.toFixed(0)+' bps';
+        }
+      }
+      else { 
+        pricePadding=0.5; 
+        priceTitle='Price ($)'; 
+        priceFmt=v=> '$'+(v??0).toFixed(2); 
+      }
+      const imbPadding = (imbMax - imbMin)*0.05 || 1;
+
+      return new Chart(ctx, {
+        type:'bar',
+        data:{ labels:data.timestamps, datasets:data.datasets },
+        options:{
+          responsive:true, 
+          maintainAspectRatio:false,
+          interaction:{mode:'index', intersect:false},
+          plugins:{
+            legend:{display:false},
+            tooltip:{
+              callbacks:{
+                label:(ctx)=>{
+                  if(ctx.dataset.label==='Max' || ctx.dataset.label==='Min') return null;
+                  let label=ctx.dataset.label? ctx.dataset.label+': ' : '';
+                  if(ctx.parsed.y!==null){
+                    if(ctx.dataset.yAxisID==='y1' && viewMode==='performance'){
+                      if(performanceUnit === 'cps'){
+                        label += (ctx.parsed.y>=0?'+':'') + ctx.parsed.y + '¢';
+                      } else {
+                        label += (ctx.parsed.y>=0?'+':'') + ctx.parsed.y + ' bps';
+                      }
+                    } else if(ctx.dataset.yAxisID==='y'){
+                      label += '$' + numberFmt.format(ctx.parsed.y) + 'mm';
+                    } else {
+                      label += '$' + (ctx.parsed.y??0).toFixed(2);
+                    }
+                  }
+                  return label;
+                },
+                filter:(ti)=> ti.dataset.label!=='Max' && ti.dataset.label!=='Min'
+              }
+            },
+            zoom:{ 
+              zoom:{ 
+                wheel:{enabled:true}, 
+                pinch:{enabled:true}, 
+                mode:'x' 
+              }, 
+              pan:{ 
+                enabled:true, 
+                mode:'x' 
+              } 
+            },
+            annotation: {
+              annotations: (() => {
+                const annots = {
+                  line1: {
+                    type: 'line',
+                    xMin: 60,  // 9:30 (60 minutes after 8:30)
+                    xMax: 60,
+                    borderColor: 'rgba(128, 128, 128, 0.3)',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    label: {
+                      enabled: true,
+                      content: '9:30',
+                      position: 'start'
+                    }
+                  },
+                  line2: {
+                    type: 'line',
+                    xMin: 330, // 14:00 (330 minutes after 8:30)
+                    xMax: 330,
+                    borderColor: 'rgba(128, 128, 128, 0.3)',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    label: {
+                      enabled: true,
+                      content: '14:00',
+                      position: 'start'
+                    }
+                  },
+                  line3: {
+                    type: 'line',
+                    xMin: 380, // 15:50 (380 minutes after 8:30)
+                    xMax: 380,
+                    borderColor: 'rgba(255, 165, 0, 0.3)',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    label: {
+                      enabled: true,
+                      content: '15:50',
+                      position: 'start'
+                    }
+                  }
+                };
+                
+                // Add prev_close line if available
+                if(avgPrevClose && viewMode === 'price'){
+                  annots.prevCloseLine = {
+                    type: 'line',
+                    yMin: avgPrevClose,
+                    yMax: avgPrevClose,
+                    borderColor: 'rgba(128, 128, 128, 0.5)',
+                    borderWidth: 2,
+                    borderDash: [10, 5],
+                    label: {
+                      enabled: true,
+                      content: `Prev Close: $${avgPrevClose.toFixed(2)}`,
+                      position: 'end',
+                      backgroundColor: 'rgba(128, 128, 128, 0.8)',
+                      color: '#fff',
+                      font: {
+                        size: 11
+                      }
+                    }
+                  };
+                }
+                
+                return annots;
+              })()
+              
+            }
+          },
+          scales:{
+            x:{ 
+              grid:{display:true, color:'rgba(0,0,0,0.05)'}, 
+              ticks:{
+                autoSkip:true, 
+                maxTicksLimit:20,
+                callback: function(value, index) {
+                  // Show only hourly labels
+                  const label = this.getLabelForValue(value);
+                  const time = label.split(':');
+                  if(time[1] === '00' || time[1] === '30') {
+                    return label.substring(0, 5); // Show HH:MM
+                  }
+                  return '';
+                }
+              }
+            },
+            y:{
+              type:'linear', 
+              position:'left', 
+              display:true,
+              title:{display:true, text:'Imbalance ($mm)'},
+              min: imbMin===Infinity? undefined : imbMin - imbPadding,
+              max: imbMax===-Infinity? undefined : imbMax + imbPadding,
+              grid:{color:'rgba(0,0,0,0.05)'},
+              ticks:{ callback:(v)=> '$'+ numberFmt.format(v) + 'mm' }
+            },
+            y1:{
+              type:'linear', 
+              position:'right', 
+              display:true,
+              title:{display:true, text:priceTitle},
+              min: priceMin===Infinity? undefined : priceMin - pricePadding,
+              max: priceMax===-Infinity? undefined : priceMax + pricePadding,
+              grid:{ drawOnChartArea:false },
+              ticks:{ callback:priceFmt }
+            }
+          }
+        }
+      });
+    }
+
+    function updateCharts(){
+      const rows = allData.filter(r=>selectedDatesSet.has(r.business_date));
+      
+      if(currentTab === 'split') {
+        // Update split view charts
+        const mctx=document.getElementById('minuteChart').getContext('2d');
+        const mdata=extractMinuteData(rows);
+        if(minuteChart) minuteChart.destroy();
+        if(mdata.datasets.length>0) minuteChart=createChart(mctx, mdata);
+
+        const sctx=document.getElementById('secondChart').getContext('2d');
+        const sdata=extractSecondData(rows);
+        if(secondChart) secondChart.destroy();
+        if(sdata.datasets.length>0) secondChart=createChart(sctx, sdata);
+      } else {
+        // Update full day chart
+        const fctx=document.getElementById('fullDayChart').getContext('2d');
+        const fdata=extractFullDayData(rows);
+        if(fullDayChart) fullDayChart.destroy();
+        if(fdata.datasets.length>0) fullDayChart=createFullDayChart(fctx, fdata);
+      }
+    }
+
+    // ===== Performance Summary Charts =====
+    function updatePerformanceSummaryCharts(){
+      const rows = allData.filter(r=>selectedDatesSet.has(r.business_date));
+      if(!rows.length) return;
+      
+      // Sort by date
+      rows.sort((a,b)=> (a.business_date > b.business_date ? 1 : -1));
+      
+      const isPnLMode = pnlViewMode === 'pnl';
+      const unit = document.getElementById('summaryUnitSelect')?.value || 'bps';
+      const dates = rows.map(r => r.business_date);
+      
+      // Calculate performance or P&L data
+      const preCloseData = [];
+      const final10Data = [];
+      const preCloseImbalances = [];
+      const final10Imbalances = [];
+      
+      rows.forEach(row => {
+        if(isPnLMode){
+          // Calculate theoretical P&L
+          const prePnL = calculateTheoreticalPnL(row, 'minute');
+          const postPnL = calculateTheoreticalPnL(row, 'second');
+          
+          preCloseData.push(prePnL);
+          final10Data.push(postPnL);
+        } else {
+          // Calculate performance metrics
+          const pre = computeMetrics(row, 'minute');
+          const post = computeMetrics(row, 'second');
+          
+          // Get the selected metric (range by default)
+          const preVal = unit === 'bps' ? pre.bps[summaryMetric] : pre.cps[summaryMetric];
+          const postVal = unit === 'bps' ? post.bps[summaryMetric] : post.cps[summaryMetric];
+          
+          preCloseData.push(preVal);
+          final10Data.push(postVal);
+        }
+        
+        // Get average imbalances for position size
+        // Calculate average imbalance based on the user-defined windows
+        const preImb = calculateAverageImbalance(row, preImbWindow.start, preImbWindow.end);
+        const postImb = calculateAverageImbalance(row, postImbWindow.start, postImbWindow.end);
+        
+        preCloseImbalances.push(preImb);
+        final10Imbalances.push(postImb);
+      });
+      
+      // Update Combined Performance Bar Chart & Cumulative P&L Line Chart
+      const perfCtx = document.getElementById('performanceLineChart').getContext('2d');
+      if(performanceLineChart) performanceLineChart.destroy();
+      
+      const perfDatasets = [];
+      
+      // Calculate cumulative values first
+      const preCumulative = [];
+      const final10Cumulative = [];
+      const combinedCumulative = [];
+      let preCumSum = 0;
+      let final10CumSum = 0;
+      let combinedCumSum = 0;
+      
+      preCloseData.forEach((val, i) => {
+        preCumSum += (val || 0);
+        preCumulative.push(preCumSum);
+        
+        const final10Val = final10Data[i] || 0;
+        final10CumSum += final10Val;
+        final10Cumulative.push(final10CumSum);
+        
+        combinedCumSum += (val || 0) + final10Val;
+        combinedCumulative.push(combinedCumSum);
+      });
+      
+      // Determine labels based on mode
+      const dataLabel = isPnLMode ? 'P&L ($)' : unit;
+      const cumulativeLabel = isPnLMode ? 'Cumulative P&L ($)' : `Cumulative P&L (${unit})`;
+      
+      // Add bar datasets for individual performance/P&L
+      if(showPreClosePerf){
+        const preColors = preCloseData.map(val => val >= 0 ? 'rgba(16, 185, 129, 0.7)' : 'rgba(239, 68, 68, 0.7)');
+        const preBorderColors = preCloseData.map(val => val >= 0 ? '#10b981' : '#ef4444');
+        
+        perfDatasets.push({
+          label: `Pre-Close (${dataLabel})`,
+          data: preCloseData,
+          backgroundColor: preColors,
+          borderColor: preBorderColors,
+          borderWidth: 1,
+          type: 'bar',
+          yAxisID: 'y',
+          order: 2
+        });
+      }
+      
+      if(showFinal10Perf){
+        const final10Colors = final10Data.map(val => val >= 0 ? 'rgba(16, 185, 129, 0.7)' : 'rgba(239, 68, 68, 0.7)');
+        const final10BorderColors = final10Data.map(val => val >= 0 ? '#10b981' : '#ef4444');
+        
+        perfDatasets.push({
+          label: `Final 10 Min (${dataLabel})`,
+          data: final10Data,
+          backgroundColor: final10Colors,
+          borderColor: final10BorderColors,
+          borderWidth: 1,
+          type: 'bar',
+          yAxisID: 'y',
+          order: 2
+        });
+      }
+      
+      // Add line datasets for cumulative P&L
+      if(showPreClosePerf){
+        perfDatasets.push({
+          label: `Pre-Close ${cumulativeLabel}`,
+          data: preCumulative,
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          tension: 0.1,
+          type: 'line',
+          yAxisID: 'y1',
+          order: 1,
+          fill: false
+        });
+      }
+      
+      if(showFinal10Perf){
+        perfDatasets.push({
+          label: `Final 10 Min ${cumulativeLabel}`,
+          data: final10Cumulative,
+          borderColor: '#8b5cf6',
+          backgroundColor: 'rgba(139, 92, 246, 0.1)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          tension: 0.1,
+          type: 'line',
+          yAxisID: 'y1',
+          order: 1,
+          fill: false
+        });
+      }
+      
+      // Add combined cumulative line only if both are shown
+      if(showPreClosePerf && showFinal10Perf){
+        perfDatasets.push({
+          label: `Combined ${cumulativeLabel}`,
+          data: combinedCumulative,
+          borderColor: '#f59e0b',
+          backgroundColor: 'rgba(245, 158, 11, 0.1)',
+          borderWidth: 3,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          tension: 0.1,
+          type: 'line',
+          yAxisID: 'y1',
+          order: 0,
+          fill: false
+        });
+      }
+      
+      // Y-axis labels and formatting
+      const yAxisTitle = isPnLMode ? 'P&L ($)' : (unit === 'bps' ? 'Performance (bps)' : 'Performance (cps)');
+      const y1AxisTitle = isPnLMode ? 'Cumulative P&L ($)' : (unit === 'bps' ? 'Cumulative P&L (bps)' : 'Cumulative P&L (cps)');
+      
+      performanceLineChart = new Chart(perfCtx, {
+        type: 'bar',
+        data: {
+          labels: dates,
+          datasets: perfDatasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: true,
+              position: 'top'
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const label = ctx.dataset.label || '';
+                  const value = ctx.parsed.y;
+                  if(value === null) return label + ': —';
+                  if(isPnLMode){
+                    return label + ': $' + numberFmt.format(Math.round(value));
+                  } else {
+                    return label + ': ' + (value >= 0 ? '+' : '') + value.toFixed(1);
+                  }
+                }
+              }
+            }
+          },
+          scales: {
+            y: {
+              type: 'linear',
+              position: 'left',
+              title: {
+                display: true,
+                text: yAxisTitle
+              },
+              ticks: {
+                callback: (value) => {
+                  if(isPnLMode){
+                    return '$' + numberFmt.format(Math.round(value));
+                  } else {
+                    return (value >= 0 ? '+' : '') + value;
+                  }
+                }
+              }
+            },
+            y1: {
+              type: 'linear',
+              position: 'right',
+              title: {
+                display: true,
+                text: y1AxisTitle
+              },
+              ticks: {
+                callback: (value) => {
+                  if(isPnLMode){
+                    return '$' + numberFmt.format(Math.round(value));
+                  } else {
+                    return (value >= 0 ? '+' : '') + value.toFixed(0);
+                  }
+                }
+              },
+              grid: {
+                drawOnChartArea: false
+              }
+            },
+            x: {
+              title: {
+                display: true,
+                text: 'Date'
+              }
+            }
+          }
+        }
+      });
+      
+      // Update Position Size Bar Chart
+      const posCtx = document.getElementById('positionSizeChart').getContext('2d');
+      if(positionSizeChart) positionSizeChart.destroy();
+      
+      const posDatasets = [];
+      if(showPreClosePerf){
+        posDatasets.push({
+          label: 'Pre-Close Position Size',
+          data: preCloseImbalances,
+          backgroundColor: 'rgba(59, 130, 246, 0.6)',
+          borderColor: '#3b82f6',
+          borderWidth: 1
+        });
+      }
+      if(showFinal10Perf){
+        posDatasets.push({
+          label: 'Final 10 Min Position Size',
+          data: final10Imbalances,
+          backgroundColor: 'rgba(139, 92, 246, 0.6)',
+          borderColor: '#8b5cf6',
+          borderWidth: 1
+        });
+      }
+      
+      positionSizeChart = new Chart(posCtx, {
+        type: 'bar',
+        data: {
+          labels: dates,
+          datasets: posDatasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: true,
+              position: 'top'
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const label = ctx.dataset.label || '';
+                  const value = ctx.parsed.y;
+                  return label + ': $' + numberFmt.format(Math.abs(value).toFixed(2)) + 'mm';
+                }
+              }
+            }
+          },
+          scales: {
+            y: {
+              title: {
+                display: true,
+                text: 'Average Imbalance ($mm)'
+              },
+              ticks: {
+                callback: (value) => '$' + numberFmt.format(Math.abs(value))
+              }
+            },
+            x: {
+              title: {
+                display: true,
+                text: 'Date'
+              }
+            }
+          }
+        }
+      });
+    }
+    
+    // Helper function to calculate average imbalance for a given time window
+    function calculateAverageImbalance(row, startTime, endTime){
+      const [startHour, startMin] = startTime.split(':').map(Number);
+      const [endHour, endMin] = endTime.split(':').map(Number);
+      
+      let sum = 0;
+      let count = 0;
+      
+      // Iterate through the time range
+      for(let h = startHour; h <= endHour; h++){
+        const minStart = (h === startHour) ? startMin : 0;
+        const minEnd = (h === endHour) ? endMin : 59;
+        
+        for(let m = minStart; m <= minEnd; m++){
+          // Check if this is a minute-level or second-level time range
+          if(h < 15 || (h === 15 && m < 50)){
+            // Minute-level data (14:00 - 15:49)
+            const key = `imb_0${h}${pad2(m)}00`;
+            if(row[key] !== undefined && row[key] !== null){
+              sum += row[key];
+              count++;
+            }
+          } else {
+            // Second-level data (15:50 - 15:59)
+            for(let s = 0; s < 60; s++){
+              const key = `imb_015${pad2(m)}${pad2(s)}`;
+              if(row[key] !== undefined && row[key] !== null){
+                sum += row[key];
+                count++;
+              }
+            }
+          }
+        }
+      }
+      
+      if(count === 0) return 0;
+      return (sum / count) / IMB_SCALE; // Convert to millions
+    }
+
+    // ===== Summary Table Functions =====
+    // ===== Summary Table Functions =====
+    let summaryViewMode = 'simple'; // 'simple' or 'detailed'
+    let summaryMetric = 'range'; // 'range' or 'twap' - only applies to simple view
+    
+    function renderSummaryStatistics(cols, isPnLMode, unit){
+      const container = document.getElementById('summaryStatisticsContainer');
+      if(!container) return;
+      
+      // Calculate statistics for each column
+      const stats = {
+        pre: calculateStats(cols.pre),
+        post: calculateStats(cols.post),
+        total: calculateStats(cols.total)
+      };
+      
+      const formatValue = (val) => {
+        if(val == null || isNaN(val)) return '—';
+        if(isPnLMode){
+          return '$' + numberFmt.format(Math.round(val));
+        } else if(unit === 'bps'){
+          return val.toFixed(1) + ' bps';
+        } else {
+          return val.toFixed(1) + '¢';
+        }
+      };
+      
+      const formatPercent = (val) => {
+        if(val == null || isNaN(val)) return '—';
+        return val.toFixed(1) + '%';
+      };
+      
+      container.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:20px;">
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
+            <div style="font-weight:600;font-size:13px;color:#475569;margin-bottom:8px;text-align:center;">Pre-Close (2:00-3:50 PM)</div>
+            <table style="width:100%;font-size:12px;">
+              <tr><td style="color:#64748b;padding:2px 0;">Average:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.pre.avg)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Sum:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.pre.sum)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Min:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.pre.min)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Max:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.pre.max)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Win %:</td><td style="text-align:right;font-weight:600;color:${stats.pre.winPct >= 50 ? '#10b981' : '#ef4444'};">${formatPercent(stats.pre.winPct)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Count:</td><td style="text-align:right;font-weight:600;">${stats.pre.count}</td></tr>
+            </table>
+          </div>
+          
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
+            <div style="font-weight:600;font-size:13px;color:#475569;margin-bottom:8px;text-align:center;">Final 10min (3:50-4:00 PM)</div>
+            <table style="width:100%;font-size:12px;">
+              <tr><td style="color:#64748b;padding:2px 0;">Average:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.post.avg)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Sum:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.post.sum)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Min:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.post.min)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Max:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.post.max)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Win %:</td><td style="text-align:right;font-weight:600;color:${stats.post.winPct >= 50 ? '#10b981' : '#ef4444'};">${formatPercent(stats.post.winPct)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Count:</td><td style="text-align:right;font-weight:600;">${stats.post.count}</td></tr>
+            </table>
+          </div>
+          
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
+            <div style="font-weight:600;font-size:13px;color:#475569;margin-bottom:8px;text-align:center;">Full Day (Combined)</div>
+            <table style="width:100%;font-size:12px;">
+              <tr><td style="color:#64748b;padding:2px 0;">Average:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.total.avg)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Sum:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.total.sum)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Min:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.total.min)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Max:</td><td style="text-align:right;font-weight:600;">${formatValue(stats.total.max)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Win %:</td><td style="text-align:right;font-weight:600;color:${stats.total.winPct >= 50 ? '#10b981' : '#ef4444'};">${formatPercent(stats.total.winPct)}</td></tr>
+              <tr><td style="color:#64748b;padding:2px 0;">Count:</td><td style="text-align:right;font-weight:600;">${stats.total.count}</td></tr>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    
+    function calculateStats(values){
+      const validValues = values.filter(v => v != null && !isNaN(v));
+      if(validValues.length === 0){
+        return {avg: null, sum: null, min: null, max: null, winPct: null, count: 0};
+      }
+      
+      const sum = validValues.reduce((a,b) => a + b, 0);
+      const avg = sum / validValues.length;
+      const min = Math.min(...validValues);
+      const max = Math.max(...validValues);
+      const wins = validValues.filter(v => v > 0).length;
+      const winPct = (wins / validValues.length) * 100;
+      
+      return {
+        avg: avg,
+        sum: sum,
+        min: min,
+        max: max,
+        winPct: winPct,
+        count: validValues.length
+      };
+    }
+    
+    function updateSummaryTable(){
+      const section = document.getElementById('summarySection');
+      const thead = document.getElementById('summaryTableHead');
+      const tbody = document.getElementById('summaryTableBody');
+      const tfoot = document.getElementById('summaryTableFoot');
+      
+      if(!thead || !tbody || !tfoot) return;
+      
+      const rows = allData.filter(r=>selectedDatesSet.has(r.business_date));
+      if(!rows.length){
+        section.classList.add('hidden');
+        return;
+      }
+      
+      section.classList.remove('hidden');
+      const unit = document.getElementById('summaryUnitSelect').value || 'bps';
+      rows.sort((a,b)=> (a.business_date > b.business_date ? 1 : -1));
+      
+      if(summaryViewMode === 'simple'){
+        renderSimpleView(thead, tbody, tfoot, rows, unit);
+      } else {
+        renderDetailedView(thead, tbody, tfoot, rows, unit);
+      }
+    }
+    
+    function renderSimpleView(thead, tbody, tfoot, rows, unit){
+      // Check if we're in P&L mode
+      const isPnLMode = pnlViewMode === 'pnl';
+      
+      // Sort rows by date descending (newest first)
+      rows.sort((a,b)=> (a.business_date < b.business_date ? 1 : -1));
+      
+      // Check if we should show row label columns
+      const showLabel1 = selectedRowLabel !== 'none';
+      const showLabel2 = selectedRowLabel2 !== 'none';
+      const labelHeader1 = showLabel1 ? `<th>${selectedRowLabel.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</th>` : '';
+      const labelHeader2 = showLabel2 ? `<th>${selectedRowLabel2.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</th>` : '';
+      
+      // Simple header with optional relative P&L note and metric indicator
+      const relativeNote = plSignEnabled && !isPnLMode ? '<br><span class="muted" style="font-size:10px;font-style:italic;">(Relative P&L)</span>' : '';
+      const metricLabel = summaryMetric === 'twap' ? '<br><span class="muted" style="font-size:10px;font-weight:600;">[vs TWAP]</span>' : '';
+      const headerLabel = isPnLMode ? 'Theoretical P&L ($)' : (unit === 'bps' ? '(bps)' : '(cps)');
+      
+      thead.innerHTML = `
+        <tr>
+          <th>Date</th>
+          ${labelHeader1}
+          ${labelHeader2}
+          <th>Pre-Close<br><span class="time-label">2:00-3:50 PM</span>${isPnLMode ? '' : metricLabel}${relativeNote}</th>
+          <th>Final 10min<br><span class="time-label">3:50-4:00 PM</span>${isPnLMode ? '' : metricLabel}${relativeNote}</th>
+          <th>Full Day<br><span class="time-label">Combined</span>${isPnLMode ? '' : metricLabel}</th>
+        </tr>
+      `;
+      
+      tbody.innerHTML = '';
+      tfoot.innerHTML = '';
+      
+      const cols = {
+        pre: [],
+        post: [],
+        total: []
+      };
+      
+      rows.forEach((row, index) => {
+        let preVal, postVal, totalVal;
+        
+        if(isPnLMode){
+          // Calculate theoretical P&L
+          preVal = calculateTheoreticalPnL(row, 'minute');
+          postVal = calculateTheoreticalPnL(row, 'second');
+          totalVal = preVal + postVal;
+        } else {
+          // Calculate performance metrics
+          const pre = computeMetrics(row, 'minute');
+          const post = computeMetrics(row, 'second');
+          // Use selected metric (range or twap)
+          preVal = unit === 'bps' ? pre.bps[summaryMetric] : pre.cps[summaryMetric];
+          postVal = unit === 'bps' ? post.bps[summaryMetric] : post.cps[summaryMetric];
+          totalVal = (preVal ?? 0) + (postVal ?? 0);
+        }
+        
+        cols.pre.push(preVal);
+        cols.post.push(postVal);
+        cols.total.push(totalVal);
+        
+        // Get label values from classifications if available
+        let labelValue1 = '';
+        let labelValue2 = '';
+        if(classificationsByDate[row.business_date]){
+          const classData = classificationsByDate[row.business_date];
+          if(showLabel1) labelValue1 = classData[selectedRowLabel] || '';
+          if(showLabel2) labelValue2 = classData[selectedRowLabel2] || '';
+        }
+        const labelCell1 = showLabel1 ? `<td style="font-size:11px;color:#475569;font-weight:500;">${labelValue1}</td>` : '';
+        const labelCell2 = showLabel2 ? `<td style="font-size:11px;color:#475569;font-weight:500;">${labelValue2}</td>` : '';
+        
+        const mainRow = document.createElement('tr');
+        if(isPnLMode){
+          mainRow.innerHTML = `
+            <td>
+              <span class="expand-toggle" data-row="${index}">▶</span>
+              ${row.business_date || ''}
+            </td>
+            ${labelCell1}
+            ${labelCell2}
+            <td class="simple-value">${formatPnL(preVal)}</td>
+            <td class="simple-value">${formatPnL(postVal)}</td>
+            <td class="simple-value">${formatPnL(totalVal)}</td>
+          `;
+        } else {
+          mainRow.innerHTML = `
+            <td>
+              <span class="expand-toggle" data-row="${index}">▶</span>
+              ${row.business_date || ''}
+            </td>
+            ${labelCell1}
+            ${labelCell2}
+            <td class="simple-value">${formatSimpleMetric(unit, preVal)}</td>
+            <td class="simple-value">${formatSimpleMetric(unit, postVal)}</td>
+            <td class="simple-value">${formatSimpleMetric(unit, totalVal)}</td>
+          `;
+        }
+        tbody.appendChild(mainRow);
+        
+        // Add hidden detail row - always show all metrics in detail
+        const pre = computeMetrics(row, 'minute');
+        const post = computeMetrics(row, 'second');
+        const detailRow = document.createElement('tr');
+        detailRow.className = 'detail-row';
+        detailRow.id = `detail-row-${index}`;
+        
+        if(isPnLMode){
+          // In P&L mode, show underlying imbalance and performance data
+          const preImbRaw = calculateAvgImbalance(row, preImbWindow.start, preImbWindow.end, 'minute');
+          const postImbRaw = calculateAvgImbalance(row, postImbWindow.start, postImbWindow.end, 'second');
+          const preImbBillion = preImbRaw / 1000000000;
+          const postImbBillion = postImbRaw / 1000000000;
+          const prePosition = participationRate * Math.abs(preImbRaw);
+          const postPosition = participationRate * Math.abs(postImbRaw);
+          
+          const labelCount = (showLabel1 ? 1 : 0) + (showLabel2 ? 1 : 0);
+          const detailColspan = 4 + labelCount;
+          detailRow.innerHTML = `
+            <td colspan="${detailColspan}" class="detail-cell">
+              <div class="detail-content">
+                <div class="metric-group">
+                  <span class="metric-label">Pre-Close:</span>
+                  Avg Imb: ${preImbBillion.toFixed(3)}B
+                  | Position: $${numberFmt.format(Math.round(prePosition))}
+                  | Performance: ${pre.bps.range || 0} bps
+                  | P&L: ${formatPnL(preVal).replace(/<[^>]*>/g, '')}
+                </div>
+                <br>
+                <div class="metric-group">
+                  <span class="metric-label">Final 10min:</span>
+                  Avg Imb: ${postImbBillion.toFixed(3)}B
+                  | Position: $${numberFmt.format(Math.round(postPosition))}
+                  | Performance: ${post.bps.range || 0} bps
+                  | P&L: ${formatPnL(postVal).replace(/<[^>]*>/g, '')}
+                </div>
+              </div>
+            </td>
+          `;
+        } else {
+          const labelCount = (showLabel1 ? 1 : 0) + (showLabel2 ? 1 : 0);
+          const detailColspan = 4 + labelCount;
+          detailRow.innerHTML = `
+            <td colspan="${detailColspan}" class="detail-cell">
+              <div class="detail-content">
+                <div class="metric-group">
+                  <span class="metric-label">Pre-Close:</span>
+                  Range: ${formatMetric(unit, pre[unit === 'bps' ? 'bps' : 'cps'].range)}
+                  | vs Avg: ${formatMetric(unit, pre[unit === 'bps' ? 'bps' : 'cps'].twap)}
+                  | Best: ${formatMetric(unit, pre[unit === 'bps' ? 'bps' : 'cps'].high)}
+                  | Worst: ${formatMetric(unit, pre[unit === 'bps' ? 'bps' : 'cps'].low)}
+                </div>
+                <br>
+                <div class="metric-group">
+                  <span class="metric-label">Final 10min:</span>
+                  Range: ${formatMetric(unit, post[unit === 'bps' ? 'bps' : 'cps'].range)}
+                  | vs Avg: ${formatMetric(unit, post[unit === 'bps' ? 'bps' : 'cps'].twap)}
+                  | Best: ${formatMetric(unit, post[unit === 'bps' ? 'bps' : 'cps'].high)}
+                  | Worst: ${formatMetric(unit, post[unit === 'bps' ? 'bps' : 'cps'].low)}
+                </div>
+              </div>
+            </td>
+          `;
+        }
+        tbody.appendChild(detailRow);
+      });
+      
+      // Render statistics summary (will be displayed at top of table)
+      renderSummaryStatistics(cols, isPnLMode, unit);
+      
+      // Setup expand toggles
+      setupExpandToggles();
+    }
+    
+    function renderDetailedView(thead, tbody, tfoot, rows, unit){
+      // Detailed header with optional relative P&L note
+      const relativeNote = plSignEnabled ? '<br><span class="muted" style="font-size:9px;font-style:italic;">(Relative P&L)</span>' : '';
+      thead.innerHTML = `
+        <tr class="group">
+          <th rowspan="2">Date</th>
+          <th colspan="4">Pre-Close (2:00-3:50 PM)${relativeNote}</th>
+          <th colspan="4">Final 10min (3:50-4:00 PM)${relativeNote}</th>
+        </tr>
+        <tr class="labels">
+          <th>Move</th><th>vs Avg</th><th>Best</th><th>Worst</th>
+          <th>Move</th><th>vs Avg</th><th>Best</th><th>Worst</th>
+        </tr>
+      `;
+      
+      tbody.innerHTML = '';
+      tfoot.innerHTML = '';
+      
+      const cols = {
+        pre_range:[], pre_twap:[], pre_high:[], pre_low:[],
+        post_range:[], post_twap:[], post_high:[], post_low:[]
+      };
+      
+      rows.forEach(row => {
+        const pre = computeMetrics(row, 'minute');
+        const post = computeMetrics(row, 'second');
+        const p = unit==='bps' ? pre.bps : pre.cps;
+        const q = unit==='bps' ? post.bps : post.cps;
+        
+        cols.pre_range.push(p.range ?? null);
+        cols.pre_twap.push(p.twap ?? null);
+        cols.pre_high.push(p.high ?? null);
+        cols.pre_low.push(p.low ?? null);
+        cols.post_range.push(q.range ?? null);
+        cols.post_twap.push(q.twap ?? null);
+        cols.post_high.push(q.high ?? null);
+        cols.post_low.push(q.low ?? null);
+        
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${row.business_date||''}</td>
+          <td>${formatMetric(unit, p.range)}</td>
+          <td>${formatMetric(unit, p.twap)}</td>
+          <td>${formatMetric(unit, p.high)}</td>
+          <td>${formatMetric(unit, p.low)}</td>
+          <td>${formatMetric(unit, q.range)}</td>
+          <td>${formatMetric(unit, q.twap)}</td>
+          <td>${formatMetric(unit, q.high)}</td>
+          <td>${formatMetric(unit, q.low)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      
+      // Add average row
+      const avgRow = document.createElement('tr');
+      avgRow.className = 'stat-average';
+      avgRow.innerHTML = `
+        <td style="font-weight:700;">Average</td>
+        <td>${formatMetric(unit, avg(cols.pre_range), true)}</td>
+        <td>${formatMetric(unit, avg(cols.pre_twap), true)}</td>
+        <td>${formatMetric(unit, avg(cols.pre_high), true)}</td>
+        <td>${formatMetric(unit, avg(cols.pre_low), true)}</td>
+        <td>${formatMetric(unit, avg(cols.post_range), true)}</td>
+        <td>${formatMetric(unit, avg(cols.post_twap), true)}</td>
+        <td>${formatMetric(unit, avg(cols.post_high), true)}</td>
+        <td>${formatMetric(unit, avg(cols.post_low), true)}</td>
+      `;
+      tfoot.appendChild(avgRow);
+    }
+    
+    function formatSimpleMetric(unit, value, isAverage = false){
+      if(value == null || Number.isNaN(value)) return '—';
+      
+      let arrow = '';
+      let className = 'performance-neutral';
+      
+      if(value > 0){
+        arrow = '↑';
+        className = 'performance-positive';
+      } else if(value < 0){
+        arrow = '↓';
+        className = 'performance-negative';
+      } else {
+        arrow = '→';
+      }
+      
+      const absValue = Math.abs(value);
+      let text;
+      
+      if(unit === 'bps'){
+        // Round to 1 decimal for averages, no decimals for individual rows
+        const displayValue = isAverage ? absValue.toFixed(1) : Math.round(absValue);
+        text = `${displayValue} bps`;
+      } else {
+        // Round to 1 decimal for averages, no decimals for individual rows
+        const displayValue = isAverage ? absValue.toFixed(1) : Math.round(absValue);
+        text = `${displayValue}¢`;
+      }
+      
+      return `<span class="${className}">${arrow} ${text}</span>`;
+    }
+    
+    function setupExpandToggles(){
+      document.querySelectorAll('.expand-toggle').forEach(toggle => {
+        toggle.addEventListener('click', (e) => {
+          const rowIndex = e.target.dataset.row;
+          const detailRow = document.getElementById(`detail-row-${rowIndex}`);
+          
+          if(detailRow.classList.contains('expanded')){
+            detailRow.classList.remove('expanded');
+            e.target.textContent = '▶';
+          } else {
+            detailRow.classList.add('expanded');
+            e.target.textContent = '▼';
+          }
+        });
+      });
+    }
+
+    function computeMetrics(row, type){
+      const prices = [];
+      let baselineIndex;
+      
+      if(type === 'minute'){
+        baselineIndex = minuteBaselineIndex;
+        for(let h=14;h<=15;h++){
+          for(let m=0;m<60;m++){
+            if(h===15 && m===50) break;
+            const ts = `0${h}${pad2(m)}00`;
+            const v = row[`price_${ts}`];
+            if(typeof v === 'number') prices.push(v);
+          }
+        }
+      } else {
+        baselineIndex = secondBaselineIndex;
+        for(let m=50;m<=59;m++){
+          for(let s=0;s<60;s++){
+            const ts = `015${pad2(m)}${pad2(s)}`;
+            const v = row[`price_${ts}`];
+            if(typeof v === 'number') prices.push(v);
+          }
+        }
+      }
+      
+      if(!prices.length || baselineIndex >= prices.length) 
+        return {bps:{}, usd:{}, cps:{}};
+      
+      const first = prices[baselineIndex];
+      // For Post 3:50 section, use official_nav as the "last" price if available
+      const last = (type === 'second' && row.official_nav) ? row.official_nav : prices[prices.length-1];
+      if(first == null || last == null) 
+        return {bps:{}, usd:{}, cps:{}};
+      
+      const fwd = prices.slice(baselineIndex).filter(v=>v!=null);
+      const twap = fwd.length ? fwd.reduce((a,b)=>a+b,0)/fwd.length : null;
+      const high = fwd.length ? Math.max(...fwd) : null;
+      const low = fwd.length ? Math.min(...fwd) : null;
+      
+      // Calculate signing factor if P&L signing is enabled
+      let imbSign = 1;
+      if(plSignEnabled){
+        let avgImb = 0;
+        if(type === 'minute'){
+          avgImb = calculateAvgImbalance(row, preImbWindow.start, preImbWindow.end, 'minute');
+        } else if(type === 'second'){
+          avgImb = calculateAvgImbalance(row, postImbWindow.start, postImbWindow.end, 'second');
+        }
+        imbSign = getImbalanceSign(avgImb);
+      }
+      
+      const toBps = (n,d)=> (n==null||d==null) ? null : Math.round(((n-d)/d)*10000) * imbSign;
+      const toUsd = (n,d)=> (n==null||d==null) ? null : (n-d) * imbSign;
+      const toCps = (n,d)=> (n==null||d==null) ? null : Math.round((n-d)*100) * imbSign;
+      
+      return {
+        bps: {
+          range: toBps(last, first),
+          twap: twap==null ? null : toBps(last, twap),
+          high: toBps(high, first),
+          low: toBps(low, first)
+        },
+        usd: {
+          range: toUsd(last, first),
+          twap: twap==null ? null : (last - twap) * imbSign,
+          high: toUsd(high, first),
+          low: toUsd(low, first)
+        },
+        cps: {
+          range: toCps(last, first),
+          twap: twap==null ? null : Math.round((last - twap)*100) * imbSign,
+          high: toCps(high, first),
+          low: toCps(low, first)
+        }
+      };
+    }
+
+    function formatMetric(unit, value, isAverage = false){
+      if(value==null || Number.isNaN(value)) return '—';
+      if(unit==='bps'){
+        const cls = value < 0 ? 'neg-num' : '';
+        // Round to 1 decimal for averages, no decimals for individual rows
+        const displayValue = isAverage ? value.toFixed(1) : Math.round(value);
+        const text = `${value>=0?'+':''}${displayValue} bps`;
+        return cls ? `<span class="${cls}">${text}</span>` : text;
+      } else { // cps - value is already in cents
+        // Round to 1 decimal for averages, no decimals for individual rows
+        const displayValue = isAverage ? value.toFixed(1) : Math.round(value);
+        const cls = (isAverage ? value : Math.round(value)) < 0 ? 'neg-num' : '';
+        const text = `${(isAverage ? value : Math.round(value))>=0?'+':''}${displayValue} cps`;
+        return cls ? `<span class="${cls}">${text}</span>` : text;
+      }
+    }
+    
+    // Calculate Theoretical P&L: participation_rate × abs(avg_imbalance_billion) × performance_bps
+    function calculateTheoreticalPnL(row, type){
+      // Get average imbalance for the window in billions
+      let avgImb = 0;
+      if(type === 'minute'){
+        avgImb = calculateAvgImbalance(row, preImbWindow.start, preImbWindow.end, 'minute');
+      } else if(type === 'second'){
+        avgImb = calculateAvgImbalance(row, postImbWindow.start, postImbWindow.end, 'second');
+      }
+      
+      // avgImb is in dollars (raw value from database)
+      // Get performance in bps
+      const metrics = computeMetrics(row, type);
+      const performanceBps = metrics.bps[summaryMetric] || 0; // Use selected metric (range or twap)
+      
+      // Calculate P&L: participation_rate × abs(avg_imb_dollars) × (performance_bps / 10,000)
+      // Formula: P&L = position_size × return_percentage
+      // Where: position_size = participation_rate × abs(avg_imb)
+      //        return_percentage = performance_bps / 10,000 (convert bps to decimal)
+      const pnl = participationRate * Math.abs(avgImb) * (performanceBps / 10000);
+      
+      return pnl;
+    }
+    
+    function formatPnL(value, isAverage = false){
+      if(value == null || Number.isNaN(value)) return '—';
+      
+      let arrow = '';
+      let className = 'performance-neutral';
+      
+      if(value > 0){
+        arrow = '↑';
+        className = 'performance-positive';
+      } else if(value < 0){
+        arrow = '↓';
+        className = 'performance-negative';
+      } else {
+        arrow = '→';
+      }
+      
+      const absValue = Math.abs(value);
+      const sign = value >= 0 ? '' : '-';
+      
+      // Format as dollars with commas
+      let displayValue;
+      if(isAverage){
+        displayValue = '$' + numberFmt.format(Math.round(absValue));
+      } else {
+        displayValue = '$' + numberFmt.format(Math.round(absValue));
+      }
+      
+      return `<span class="${className}">${arrow} ${sign}${displayValue}</span>`;
+    }
+
+
+    function avg(vals){
+      const filtered = vals.filter(v => v!=null && !Number.isNaN(v));
+      if(!filtered.length) return null;
+      return filtered.reduce((a,b)=>a+b,0) / filtered.length;
+    }
+
+    function downloadSummaryCSV(){
+      const rows = allData.filter(r=>selectedDatesSet.has(r.business_date));
+      if(!rows.length) return;
+      
+      const unit = document.getElementById('summaryUnitSelect').value || 'bps';
+      rows.sort((a,b)=> (a.business_date > b.business_date ? 1 : -1));
+      
+      let csv = 'Date,PRE Range,PRE TWAP,PRE High,PRE Low,POST Range,POST TWAP,POST High,POST Low\n';
+      
+      rows.forEach(row => {
+        const pre = computeMetrics(row, 'minute');
+        const post = computeMetrics(row, 'second');
+        const p = unit==='bps' ? pre.bps : pre.cps;
+        const q = unit==='bps' ? post.bps : post.cps;
+        
+        csv += `${row.business_date},`;
+        csv += `${p.range??''},${p.twap??''},${p.high??''},${p.low??''},`;
+        csv += `${q.range??''},${q.twap??''},${q.high??''},${q.low??''}\n`;
+      });
+      
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `summary_${unit}_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    }
+
+    // ===== Boot sequence =====
+    async function bootLoadLast7(){
+      try{
+        const packs = await fetchLastNDays(7);
+        // combine and pivot
+        selectedDatesSet.clear();
+        const wide = [];
+        for(const p of packs){
+          selectedDatesSet.add(p.date);
+          wide.push(...pivotRowsToWide(p.rows));
+        }
+        allData = wide;
+        createDateControls();
+        setupBaselineSelectors();
+        setupViewToggle();
+        setupMultiDateControls();
+        updateMultiDateControls();
+        updateCharts();
+        updateStatisticsCards();
+        updateSummaryTable();
+      }catch(e){
+        console.error('Failed last-7 load', e);
+      }
+    }
+    
+    // ===== Generate Example Dates for Placeholder =====
+    function updateMultipleDatesPlaceholder(){
+      const today = new Date();
+      const examples = [];
+      for(let i = 1; i <= 3; i++){
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        examples.push(formatDate(d));
+      }
+      const placeholder = `Enter dates (e.g., ${examples.join(', ')})`;
+      document.getElementById('multipleDatesInput').placeholder = placeholder;
+    }
+
+    // ===== Wire up controls =====
+    // Tab switching
+    document.getElementById('splitViewTab').addEventListener('click', ()=>{
+      currentTab = 'split';
+      document.getElementById('splitViewTab').classList.add('active');
+      document.getElementById('fullDayTab').classList.remove('active');
+      document.getElementById('performanceSummaryTab').classList.remove('active');
+      document.getElementById('splitViewContent').classList.add('active');
+      document.getElementById('fullDayContent').classList.remove('active');
+      document.getElementById('performanceSummaryContent').classList.remove('active');
+      
+      // Update baseline selector visibility
+      document.getElementById('minuteBaseline').style.display = '';
+      document.getElementById('secondBaseline').style.display = '';
+      document.getElementById('fullDayBaseline').style.display = 'none';
+      
+      updateCharts();
+      updateStatisticsCards();
+    });
+    
+    document.getElementById('fullDayTab').addEventListener('click', ()=>{
+      currentTab = 'fullday';
+      document.getElementById('splitViewTab').classList.remove('active');
+      document.getElementById('fullDayTab').classList.add('active');
+      document.getElementById('performanceSummaryTab').classList.remove('active');
+      document.getElementById('splitViewContent').classList.remove('active');
+      document.getElementById('fullDayContent').classList.add('active');
+      document.getElementById('performanceSummaryContent').classList.remove('active');
+      
+      // Update baseline selector visibility
+      document.getElementById('minuteBaseline').style.display = 'none';
+      document.getElementById('secondBaseline').style.display = 'none';
+      document.getElementById('fullDayBaseline').style.display = '';
+      
+      updateCharts();
+      updateStatisticsCards();
+    });
+    
+    document.getElementById('performanceSummaryTab').addEventListener('click', ()=>{
+      currentTab = 'performanceSummary';
+      document.getElementById('splitViewTab').classList.remove('active');
+      document.getElementById('fullDayTab').classList.remove('active');
+      document.getElementById('performanceSummaryTab').classList.add('active');
+      document.getElementById('splitViewContent').classList.remove('active');
+      document.getElementById('fullDayContent').classList.remove('active');
+      document.getElementById('performanceSummaryContent').classList.add('active');
+      
+      // Update baseline selector visibility
+      document.getElementById('minuteBaseline').style.display = 'none';
+      document.getElementById('secondBaseline').style.display = 'none';
+      document.getElementById('fullDayBaseline').style.display = 'none';
+      
+      updatePerformanceSummaryCharts();
+    });
+    
+    document.getElementById('load7Btn').addEventListener('click', bootLoadLast7);
+    
+    document.getElementById('clearDatesBtn').addEventListener('click', ()=>{
+      selectedDatesSet.clear();
+      createDateControls();
+      updateMultiDateControls();
+      updateCharts();
+      updateStatisticsCards();
+      updateSummaryTable();
+    });
+    
+    document.getElementById('addDateBtn').addEventListener('click', async ()=>{
+      const inp = document.getElementById('dateInput');
+      if(!inp.value) return;
+      try{
+        const rows = await fetchOneDate(inp.value);
+        if(!rows.length){ alert('No data for '+inp.value); return; }
+        const wide = pivotRowsToWide(rows);
+        // merge or replace existing entry for that date
+        const dateStr = wide[0]?.business_date;
+        if(dateStr){
+          // Remove any existing per-date object with same date
+          allData = allData.filter(r => r.business_date !== dateStr).concat(wide);
+          selectedDatesSet.add(dateStr);
+          createDateControls();
+          updateMultiDateControls();
+          updateCharts();
+          updateStatisticsCards();
+          updateSummaryTable();
+        }
+      }catch(e){
+        console.error('Add date failed', e);
+        alert('Error loading '+inp.value);
+      }
+    });
+    
+    // Load Multiple Dates button
+    document.getElementById('loadMultipleDatesBtn').addEventListener('click', async ()=>{
+      const input = document.getElementById('multipleDatesInput');
+      const dateString = input.value.trim();
+      if(!dateString) {
+        alert('Please enter one or more dates in yyyy-mm-dd format, separated by commas');
+        return;
+      }
+      await loadMultipleDates(dateString);
+    });
+    
+    // Allow Enter key to trigger load in the multiple dates input
+    document.getElementById('multipleDatesInput').addEventListener('keypress', async (e)=>{
+      if(e.key === 'Enter') {
+        const dateString = e.target.value.trim();
+        if(dateString) {
+          await loadMultipleDates(dateString);
+        }
+      }
+    });
+    
+    // Real-time validation feedback
+    document.getElementById('multipleDatesInput').addEventListener('input', (e)=>{
+      const value = e.target.value.trim();
+      if(!value) {
+        e.target.style.borderColor = '#dee2e6'; // Reset to default
+        return;
+      }
+      
+      const dates = value.split(',').map(d => d.trim()).filter(d => d.length > 0);
+      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+      const allValid = dates.every(date => dateRegex.test(date));
+      
+      // Visual feedback
+      if(allValid && dates.length > 0) {
+        e.target.style.borderColor = '#10b981'; // Green for valid
+      } else if(value.includes(',') || value.length >= 10) {
+        e.target.style.borderColor = '#ef4444'; // Red for invalid format
+      } else {
+        e.target.style.borderColor = '#dee2e6'; // Default while typing
+      }
+    });
+    
+    // Pattern query controls
+    document.getElementById('loadClassificationsBtn').addEventListener('click', loadClassifications);
+    document.getElementById('addFilterBtn').addEventListener('click', addFilter);
+    document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+      document.getElementById('filterControls').innerHTML = '';
+      activeFilters = [];
+      document.getElementById('queryResults').classList.add('hidden');
+    });
+    document.getElementById('applyFiltersBtn').addEventListener('click', applyFilters);
+    
+    document.getElementById('fetchBtn').addEventListener('click', ()=>{
+      updateCharts();
+      updateStatisticsCards();
+      updateSummaryTable();
+    });
+    
+    // Reset zoom button
+    document.getElementById('resetZoomBtn').addEventListener('click', ()=>{
+      if(minuteChart) minuteChart.resetZoom();
+      if(secondChart) secondChart.resetZoom();
+      if(fullDayChart) fullDayChart.resetZoom();
+    });
+    
+    // Select/Deselect All buttons
+    document.getElementById('selectAllBtn').addEventListener('click', ()=>{
+      const dates = [...new Set(allData.map(r => r.business_date))];
+      dates.forEach(date => selectedDatesSet.add(date));
+      createDateControls();
+      updateMultiDateControls();
+      updateCharts();
+      updateStatisticsCards();
+      updateSummaryTable();
+    });
+    
+    document.getElementById('deselectAllBtn').addEventListener('click', ()=>{
+      selectedDatesSet.clear();
+      createDateControls();
+      updateMultiDateControls();
+      updateCharts();
+      updateStatisticsCards();
+      updateSummaryTable();
+    });
+    
+    // Export CSV button
+    document.getElementById('exportSummaryBtn').addEventListener('click', downloadSummaryCSV);
+    
+    // Performance Summary checkboxes
+    document.getElementById('showPreClosePerf').addEventListener('change', (e)=>{
+      showPreClosePerf = e.target.checked;
+      updatePerformanceSummaryCharts();
+    });
+    
+    document.getElementById('showFinal10Perf').addEventListener('change', (e)=>{
+      showFinal10Perf = e.target.checked;
+      updatePerformanceSummaryCharts();
+    });
+    
+    // Summary view toggle button
+    document.getElementById('toggleSummaryView').addEventListener('click', ()=>{
+      if(summaryViewMode === 'simple'){
+        summaryViewMode = 'detailed';
+        document.getElementById('summaryViewLabel').textContent = 'Simple View';
+        // Hide metric selector in detailed view
+        document.getElementById('summaryMetricLabel').style.display = 'none';
+      } else {
+        summaryViewMode = 'simple';
+        document.getElementById('summaryViewLabel').textContent = 'Show Details';
+        // Show metric selector in simple view
+        document.getElementById('summaryMetricLabel').style.display = 'inline-flex';
+      }
+      updateSummaryTable();
+    });
+    
+    // Summary unit selector
+    document.getElementById('summaryUnitSelect').addEventListener('change', ()=>{
+      updateSummaryTable();
+      if(currentTab === 'performanceSummary'){
+        updatePerformanceSummaryCharts();
+      }
+    });
+    
+    // Summary metric selector (range vs twap)
+    document.getElementById('summaryMetricSelect').addEventListener('change', (e)=>{
+      summaryMetric = e.target.value;
+      updateSummaryTable();
+      if(currentTab === 'performanceSummary'){
+        updatePerformanceSummaryCharts();
+      }
+    });
+    
+    // Row Label selector
+    document.getElementById('rowLabelSelect').addEventListener('change', (e)=>{
+      selectedRowLabel = e.target.value;
+      updateSummaryTable();
+    });
+    
+    // Row Label 2 selector
+    document.getElementById('rowLabelSelect2').addEventListener('change', (e)=>{
+      selectedRowLabel2 = e.target.value;
+      updateSummaryTable();
+    });
+    
+    // P&L View Mode toggle
+    document.querySelectorAll('input[name="pnlViewMode"]').forEach(radio => {
+      radio.addEventListener('change', (e)=>{
+        pnlViewMode = e.target.value;
+        
+        // Toggle visibility of performance mode and P&L mode containers
+        const perfContainer = document.getElementById('performanceModeContainer');
+        const pnlContainer = document.getElementById('pnlModeContainer');
+        
+        if(pnlViewMode === 'pnl'){
+          perfContainer.style.display = 'none';
+          pnlContainer.style.display = 'inline';
+        } else {
+          perfContainer.style.display = 'inline';
+          pnlContainer.style.display = 'none';
+        }
+        
+        // Update table and charts
+        updateSummaryTable();
+        if(currentTab === 'performanceSummary'){
+          updatePerformanceSummaryCharts();
+        }
+      });
+    });
+    
+    // Participation Rate selector
+    document.getElementById('participationRate').addEventListener('change', (e)=>{
+      participationRate = parseFloat(e.target.value);
+      updateSummaryTable();
+      if(currentTab === 'performanceSummary'){
+        updatePerformanceSummaryCharts();
+      }
+    });
+
+    // Auto-boot
+    window.addEventListener('load', ()=>{
+      updateMultipleDatesPlaceholder();
+      bootLoadLast7();
+    });
+  </script>
+</body>
+</html>
